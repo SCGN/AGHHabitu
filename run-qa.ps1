@@ -1,5 +1,5 @@
 # ==============================================================================
-# run-qa.ps1 â€” Ejecutor de QA del proyecto. Autodetecta el stack.
+# run-qa.ps1 — Ejecutor de QA del proyecto. Autodetecta el stack.
 # Uso: .\run-qa.ps1 [-SkipLint] [-SkipTests] [-Filter <patron>]
 # Exit code: 0 = todo verde, 1 = algo ha fallado.
 # ==============================================================================
@@ -28,13 +28,14 @@ function Test-File { param([string]$Pattern) [bool](Get-ChildItem -LiteralPath $
 
 Push-Location $TargetDir
 try {
-    $isDotnet = (Test-File '*.sln') -or (Get-ChildItem -Path $TargetDir -Filter '*.csproj' -Recurse -Depth 3 -ErrorAction SilentlyContinue)
-    $isNode   = Test-Path (Join-Path $TargetDir 'package.json')
-    $isPython = (Test-Path (Join-Path $TargetDir 'pyproject.toml')) -or (Test-Path (Join-Path $TargetDir 'requirements.txt'))
-    $isFlutter= Test-Path (Join-Path $TargetDir 'pubspec.yaml')
-    $isGo     = Test-Path (Join-Path $TargetDir 'go.mod')
+    $isDotnet     = (Test-File '*.sln') -or (Get-ChildItem -Path $TargetDir -Filter '*.csproj' -Recurse -Depth 3 -ErrorAction SilentlyContinue)
+    $isNode       = Test-Path (Join-Path $TargetDir 'package.json')
+    $isPython     = (Test-Path (Join-Path $TargetDir 'pyproject.toml')) -or (Test-Path (Join-Path $TargetDir 'requirements.txt')) -or (Get-ChildItem -Path $TargetDir -Filter '*.py' -File -ErrorAction SilentlyContinue)
+    $isFlutter    = Test-Path (Join-Path $TargetDir 'pubspec.yaml')
+    $isGo         = Test-Path (Join-Path $TargetDir 'go.mod')
+    $isPowerShell = [bool](Get-ChildItem -Path $TargetDir -Filter '*.ps1' -File -Recurse -Depth 2 -ErrorAction SilentlyContinue)
 
-    if (-not ($isDotnet -or $isNode -or $isPython -or $isFlutter -or $isGo)) {
+    if (-not ($isDotnet -or $isNode -or $isPython -or $isFlutter -or $isGo -or $isPowerShell)) {
         Write-Host 'No se ha detectado ningun stack conocido. Edita run-qa.ps1 con los comandos del proyecto.' -ForegroundColor Yellow
         exit 1
     }
@@ -51,8 +52,20 @@ try {
         if (-not $SkipTests -and $scripts -contains 'test') { Invoke-Step 'Tests (npm)' { npm test } | Out-Null }
     }
     if ($isPython) {
-        if (-not $SkipLint) { Invoke-Step 'Lint (ruff)' { ruff check . } | Out-Null }
-        if (-not $SkipTests) { Invoke-Step 'Tests (pytest)' { if ($Filter) { pytest -q -k $Filter } else { pytest -q } } | Out-Null }
+        $hasRuff = [bool](Get-Command ruff -ErrorAction SilentlyContinue)
+        $hasPytest = [bool](Get-Command pytest -ErrorAction SilentlyContinue)
+        if (-not $SkipLint) {
+            if ($hasRuff) { Invoke-Step 'Lint (ruff)' { ruff check . } | Out-Null }
+            else {
+                Invoke-Step 'Sintaxis (python compile)' {
+                    $pyFiles = Get-ChildItem -Path $TargetDir -Filter '*.py' -Recurse -Depth 3 -File -ErrorAction SilentlyContinue
+                    foreach ($py in $pyFiles) { python -m py_compile $py.FullName }
+                } | Out-Null
+            }
+        }
+        if (-not $SkipTests -and $hasPytest) {
+            Invoke-Step 'Tests (pytest)' { if ($Filter) { pytest -q -k $Filter } else { pytest -q } } | Out-Null
+        }
     }
     if ($isFlutter) {
         if (-not $SkipLint) { Invoke-Step 'Lint (flutter analyze)' { flutter analyze } | Out-Null }
@@ -61,6 +74,20 @@ try {
     if ($isGo) {
         Invoke-Step 'Build (go)' { go build ./... } | Out-Null
         if (-not $SkipTests) { Invoke-Step 'Tests (go)' { go test ./... } | Out-Null }
+    }
+    if ($isPowerShell) {
+        if (-not $SkipLint) {
+            Invoke-Step 'Sintaxis (PowerShell)' {
+                $psFiles = Get-ChildItem -Path $TargetDir -Filter '*.ps1' -Recurse -Depth 3 -File -ErrorAction SilentlyContinue
+                $errCount = 0
+                foreach ($f in $psFiles) {
+                    $err = $null
+                    [void][System.Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$null, [ref]$err)
+                    if ($err) { $errCount++; Write-Host "Error sintaxis en $($f.Name): $err" -ForegroundColor Red }
+                }
+                if ($errCount -gt 0) { throw "$errCount archivos PowerShell con errores de sintaxis." }
+            } | Out-Null
+        }
     }
 }
 finally { Pop-Location }

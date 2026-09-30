@@ -23,7 +23,7 @@ Lee una sola vez `.agents/rules/token-protocol.md` y `.agents/rules/project-rule
 7. Todo en castellano.
 
 ## Formato por hallazgo
-- **[SEVERIDAD]** `archivo:linea` â€” titulo en una linea
+- **[SEVERIDAD]** `archivo:linea` — titulo en una linea
 - Categoria: correccion / seguridad / arquitectura / rendimiento / legibilidad
 - Escenario de fallo: entrada o estado concreto -> resultado incorrecto
 - Causa raiz

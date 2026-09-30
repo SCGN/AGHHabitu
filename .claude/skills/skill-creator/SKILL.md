@@ -14,7 +14,7 @@ Disenador de skills. Una skill es un prompt reutilizable: cada palabra que sobra
 - Claude Code: `.claude/skills/<nombre>/SKILL.md`
 - Antigravity / Gemini: `.agents/skills/<nombre>/SKILL.md`
 - Nombre de carpeta en kebab-case; el archivo siempre `SKILL.md` (sensible a mayusculas).
-- MantÃ©n la misma skill sincronizada en ambos destinos si el proyecto usa los dos motores.
+- Mantén la misma skill sincronizada en ambos destinos si el proyecto usa los dos motores.
 
 ## Procedimiento
 1. Define en una frase que hace la skill y cuando debe dispararse. Si no cabe en una frase, son dos skills.

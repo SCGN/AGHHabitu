@@ -2,12 +2,9 @@
 
 Sección Crecimiento completa: áreas de vida, objetivos con resultados clave, hábitos, diario, logros, acciones semanales, XP y rangos.
 
-Aplicación **independiente** de la plataforma GradualHQ: se ejecuta sola (con su propio inicio de sesión, registro y
-recuperación de contraseña) o dentro del *body* de GradualHQ sin volver a iniciar sesión. Los usuarios NO viven aquí:
-las credenciales se validan siempre contra GradualHQ (`/auth/login`), que emite un token acotado a esta app
-(RS256, `aud = gradualhq-habitu`) y que este backend verifica solo con la clave pública.
+Aplicación **independiente** de la plataforma GradualHQ: se ejecuta sola (con su propio inicio de sesión, registro y recuperación de contraseña) o dentro del *body* de GradualHQ sin volver a iniciar sesión. Credenciales validadas contra GradualHQ (`/auth/login`), emitiendo token acotado a esta app (RS256, `aud = gradualhq-habitu`) que el backend verifica mediante clave pública.
 
-| | |
+| Dominio | Componentes y Tecnologías |
 |---|---|
 | API | `server/` — Node 22 · Fastify 4 · Prisma · PostgreSQL · Zod · TypeScript — puerto `3003` |
 | Cliente | `client/` — Angular 22 (standalone, signals) · Native Federation — puerto `4203` |
@@ -19,8 +16,7 @@ las credenciales se validan siempre contra GradualHQ (`/auth/login`), que emite 
 - **Con GradualHQ Kanban**: el % de un objetivo automático sale de las tarjetas archivadas (`card.progress_changed`); las acciones semanales vinculadas se sincronizan por `card.updated`/`card.deleted` y por el comando firmado `cards/action-sync`; publica `goal.upserted` y `goal.deleted`. Sin Kanban degrada a los últimos valores conocidos.
 - **Tareas programadas**: archivado semanal de acciones (domingo 00:00 UTC) y fotos semanales de las áreas (lunes 00:10).
 
-**Cliente**: Áreas, objetivos, semana, hábitos, diario, logros y ranking. Expone `./Routes` (`createRoutes(session)`) para que GradualHQ lo monte, y trae su propio
-login para el modo autónomo (`config.json` en runtime: `gradualhqApiUrl`, `apiUrl`).
+**Cliente**: Áreas, objetivos, semana, hábitos, diario, logros y ranking. Expone `./Routes` (`createRoutes(session)`) para que GradualHQ lo monte, y trae su propio login para el modo autónomo (`config.json` en runtime: `gradualhqApiUrl`, `apiUrl`).
 
 ## Puesta en marcha (desarrollo)
 ```bash
@@ -28,7 +24,7 @@ login para el modo autónomo (`config.json` en runtime: `gradualhqApiUrl`, `apiU
 (cd ../gradualhq-contracts && npm ci && npm run build)
 
 cd server
-cp .env.example .env        # y rellenar (JWT_PUBLIC_KEY, GRADUALHQ_EVENTS_SECRET, DATABASE_URL…)
+cp .env.example .env        # rellenar (JWT_PUBLIC_KEY, GRADUALHQ_EVENTS_SECRET, DATABASE_URL…)
 npm ci
 npm run dev                 # crea la base si no existe y aplica las migraciones
 
@@ -36,12 +32,19 @@ cd ../client
 npm ci
 npm start
 ```
-En desarrollo se usa `gradualhq_habitu_env` (se crea sola si no existe); en producción, `gradualhq_habitu` debe existir de antemano (un nombre mal escrito es un error, no una base nueva).
+En desarrollo se usa `gradualhq_habitu_env` (se crea sola si no existe); en producción, `gradualhq_habitu` debe existir de antemano.
 
-## Pruebas
+## Pruebas y QA
 ```bash
-cd server && npm test            # integración contra un PostgreSQL real embebido
-cd client && npx ng test --watch=false
+# Servidor (integración contra PostgreSQL embebido)
+cd server && npm test
+
+# Cliente (Vitest / Angular test runner)
+cd client && npm test
+
+# Ejecución de QA canónico (PowerShell)
+pwsh -File .\run-qa.ps1 -TargetDir (Get-Item .\client).FullName
+pwsh -File .\run-qa.ps1 -TargetDir (Get-Item .\server).FullName
 ```
 `GET /health` responde `{ "app": "GradualHQ Habitu" }` (clave de AGHFailover: `gradualhq-habitu`).
 
