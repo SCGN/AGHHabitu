@@ -1,0 +1,4 @@
+@AGENTS.md
+
+## Claude Code
+Las reglas de estilo y de eficiencia de tokens se cargan desde `~/.claude/CLAUDE.md` (ámbito de usuario): no se repiten aquí.

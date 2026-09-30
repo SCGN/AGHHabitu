@@ -1,0 +1,17 @@
+# Reglas de Workspace — FlowHabitu
+
+Repositorio de la aplicación **FlowHabitu** de la plataforma Flowbase (`server/` Node + Prisma, `client/` Angular).
+Los documentos de auditoría y los planes de la plataforma están en el repositorio **Flowbase** (`audit/`, `plans/`).
+
+## Reglas de trabajo
+- Estilo de respuesta y eficiencia de tokens: los carga el `CLAUDE.md` de usuario.
+- Respeta la arquitectura y los patrones existentes; no cambies la estructura sin justificarlo.
+- PROHIBIDO `git push`. `git commit` solo si se pide explícitamente.
+- Nunca toques `.env`, secretos ni artefactos de build. La plantilla es `server/.env.example`.
+- Toda documentación generada va a `/audit` (análisis) o `/plans` (planes de trabajo) del repositorio **Flowbase**.
+- Eliminar archivos requiere petición explícita o que sean artefactos generados por el propio agente.
+
+## Específico de este repositorio
+- Ninguna clave foránea sale de la base de esta app; lo de otros dominios se referencia por id y se consulta por contrato.
+- No importes código de otras apps: la comunicación es por `@flowbase/contracts` (eventos y rutas `/internal/*` firmadas).
+- Los cambios en `flow-contracts` son aditivos (compatibilidad N-1/N-2) y se publican allí.

@@ -1,0 +1,5 @@
+{
+  "extends": "./tsconfig.app.json",
+  "files": ["src/app/remote-entry/entry.ts"],
+  "include": ["src/**/*.d.ts"]
+}

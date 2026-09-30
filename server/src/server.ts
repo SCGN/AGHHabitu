@@ -1,0 +1,47 @@
+import { buildApp } from './app';
+import { config } from './config';
+import { AreaSnapshotCronService } from './modules/area-snapshots/area-snapshot-cron.service';
+import { WeeklyActionService } from './modules/weekly-actions/weekly-actions.service';
+import { DatabaseInitService } from './shared/db-init';
+
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** Milisegundos hasta el próximo domingo a las 00:00 UTC (si ya es domingo 00:00 exacto, dentro de una semana). */
+export function msUntilNextSundayUtc(now: Date = new Date()): number {
+  const next = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  next.setUTCDate(next.getUTCDate() + ((7 - next.getUTCDay()) % 7));
+  return next.getTime() > now.getTime() ? next.getTime() - now.getTime() : WEEK_MS;
+}
+
+/** Archiva las acciones semanales de la semana en curso cada domingo a las 00:00 UTC (setTimeout recursivo: sin deriva). */
+function scheduleWeeklyArchive(log: { info: (msg: string) => void; error: (err: unknown, msg: string) => void }): void {
+  const timer = setTimeout(async () => {
+    try {
+      log.info(`Acciones semanales archivadas: ${await WeeklyActionService.archiveCurrentWeekGlobal()}`);
+    } catch (error) {
+      log.error(error, 'Error archivando las acciones semanales');
+    }
+    scheduleWeeklyArchive(log);
+  }, msUntilNextSundayUtc());
+  timer.unref();
+}
+
+async function start() {
+  try {
+    await DatabaseInitService.ensureDatabaseAndSchema();
+    const app = await buildApp();
+
+    scheduleWeeklyArchive(app.log);
+    AreaSnapshotCronService.start();
+
+    process.on('SIGTERM', () => void app.close().then(() => process.exit(0)));
+    process.on('SIGINT', () => void app.close().then(() => process.exit(0)));
+
+    await app.listen({ port: config.PORT, host: '0.0.0.0' });
+  } catch (error) {
+    console.error(error);
+    process.exit(1);
+  }
+}
+
+if (require.main === module) void start();

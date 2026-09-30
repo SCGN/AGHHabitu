@@ -1,0 +1,287 @@
+// GradualHQ Habitu: áreas de vida, objetivos/OKR, hábitos, diario, logros, acciones semanales y XP/rangos.
+// Ninguna FK sale de esta base. Usuarios y proyectos son proyecciones locales (app_users, project_refs);
+// OrgId, ProjectId, CardId y ParentCardId son referencias lógicas (las tarjetas son de GradualHQ Kanban).
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model AppUser {
+  Id           String   @id @map("id")
+  Email        String   @map("email")
+  FullName     String   @map("full_name")
+  AvatarUrl    String?  @map("avatar_url")
+  SyncedAt     DateTime @updatedAt @map("synced_at")
+  CreatedAreas Area[]   @relation("AreaCreator")
+
+  @@map("app_users")
+}
+
+model ProjectRef {
+  Id        String    @id @map("id")
+  OrgId     String    @map("org_id")
+  Name      String    @map("name")
+  Slug      String    @map("slug")
+  Color      String?   @map("color")
+  Icon       String?   @map("icon")
+  IsArchived Boolean   @default(false) @map("is_archived")
+  DeletedAt  DateTime? @map("deleted_at")
+  UpdatedAt  DateTime  @updatedAt @map("updated_at")
+
+  @@index([OrgId])
+  @@map("project_refs")
+}
+
+/// Relación Proyecto–Área modelada AQUÍ (C-1): antes era Project.AreaId en el núcleo, apuntando a un dominio periférico.
+/// Un proyecto pertenece como máximo a un área.
+model AreaProject {
+  AreaId    String   @map("area_id")
+  ProjectId String   @map("project_id")
+  CreatedAt DateTime @default(now()) @map("created_at")
+  Area      Area     @relation(fields: [AreaId], references: [Id], onDelete: Cascade)
+
+  @@id([AreaId, ProjectId])
+  @@unique([ProjectId])
+  @@map("area_projects")
+}
+
+model ProcessedEvent {
+  EventId     String   @id @map("event_id")
+  ProcessedAt DateTime @default(now()) @map("processed_at")
+
+  @@map("processed_events")
+}
+
+model Area {
+  Id             String          @id @default(uuid()) @map("id")
+  OrgId          String          @map("org_id")
+  CreatedById    String?         @map("created_by_id")
+  Name           String          @map("name")
+  Icon           String?         @map("icon")
+  Color          String          @default("#6C5CE7") @map("color")
+  Purpose        String?         @map("purpose")
+  Weight         Float           @default(1) @map("weight")
+  RankPack       String          @default("expedition") @map("rank_pack") // "expedition" | "military" | "nautical" | "corporate"
+  CreatedAt      DateTime        @default(now()) @map("created_at")
+  UpdatedAt      DateTime        @updatedAt @map("updated_at")
+  DeletedAt      DateTime?       @map("deleted_at")
+  CreatedBy      AppUser?        @relation("AreaCreator", fields: [CreatedById], references: [Id], onDelete: SetNull)
+  Projects       AreaProject[]
+  WeeklyActions  WeeklyAction[]
+  Wins           Win[]
+  Goals          Goal[]
+  Habits         Habit[]
+  Snapshots      AreaSnapshot[]
+  JournalEntries JournalEntry[]
+  XpEvents       XpEvent[]
+  RankEvents     AreaRankEvent[]
+
+  @@map("areas")
+}
+
+model WeeklyAction {
+  Id           String    @id @default(uuid()) @map("id")
+  OrgId        String    @map("org_id")
+  AreaId       String    @map("area_id")
+  ParentCardId String?   @map("parent_card_id")
+  ProjectId    String?   @map("project_id")
+  ProjectName  String?   @map("project_name")
+  Title        String    @map("title")
+  Description  String?   @map("description")
+  Subtasks     Json      @default("[]") @map("subtasks")
+  IsCompleted  Boolean   @default(false) @map("is_completed")
+  Position     Float     @default(0) @map("position")
+  WeekNumber   Int       @map("week_number")
+  Year         Int       @map("year")
+  ArchivedAt   DateTime? @map("archived_at")
+  CreatedAt    DateTime  @default(now()) @map("created_at")
+  UpdatedAt    DateTime  @updatedAt @map("updated_at")
+  Area         Area      @relation(fields: [AreaId], references: [Id], onDelete: Cascade)
+
+  @@map("weekly_actions")
+}
+
+model Win {
+  Id             String       @id @default(uuid()) @map("id")
+  OrgId          String       @map("org_id")
+  CardId         String?      @map("card_id")
+  CardTitle      String       @map("card_title")
+  AreaId         String?      @map("area_id")
+  GoalId         String?      @map("goal_id")
+  ReflectionNote String?      @map("reflection_note")
+  CompletedAt    DateTime     @default(now()) @map("completed_at")
+  CreatedAt      DateTime     @default(now()) @map("created_at")
+  UpdatedAt      DateTime     @updatedAt @map("updated_at")
+  Area           Area?        @relation(fields: [AreaId], references: [Id], onDelete: SetNull)
+  Goal           Goal?        @relation(fields: [GoalId], references: [Id], onDelete: SetNull)
+
+  @@map("wins")
+}
+
+model Goal {
+  Id               String          @id @default(uuid()) @map("id")
+  OrgId            String          @map("org_id")
+  AreaId           String          @map("area_id")
+  ProjectId        String?         @map("project_id")
+  ParentId         String?         @map("parent_id")
+  Title            String          @map("title")
+  Description      String?         @map("description")
+  Type             String          @map("type") // "anual" | "trimestral_90d" | "semanal"
+  Status           String          @default("activo") @map("status") // "activo" | "completado" | "archivado"
+  Progress         Int             @default(0) @map("progress")
+  ProgressMode     String          @default("manual") @map("progress_mode") // "manual" | "automatic"
+  PointsTarget     Int?            @map("points_target")
+  Priority         String          @default("medium") @map("priority") // "low" | "medium" | "high" | "urgent"
+  Color            String?         @map("color") // "#RRGGBB", elegido por el usuario en la paleta estándar
+  XpMilestonesPaid Json            @default("[]") @map("xp_milestones_paid") // hitos ya cobrados: [25, 50, ...]
+  Subtasks         Json            @default("[]") @map("subtasks")
+  StartDate        DateTime?       @map("start_date")
+  EndDate          DateTime?       @map("end_date")
+  CompletedAt      DateTime?       @map("completed_at")
+  ArchivedCards    Int             @default(0) @map("archived_cards") // último nº conocido de tarjetas archivadas (evento de Kanban)
+  CreatedAt        DateTime        @default(now()) @map("created_at")
+  UpdatedAt        DateTime        @updatedAt @map("updated_at")
+  DeletedAt        DateTime?       @map("deleted_at")
+  Area             Area            @relation(fields: [AreaId], references: [Id], onDelete: Cascade)
+  Parent           Goal?           @relation("GoalHierarchy", fields: [ParentId], references: [Id], onDelete: SetNull)
+  Children         Goal[]          @relation("GoalHierarchy")
+  KeyResults       GoalKeyResult[]
+  JournalEntries   JournalEntry[]
+  XpEvents         XpEvent[]
+  Wins             Win[]
+
+  @@map("goals")
+}
+
+model XpEvent {
+  Id           String        @id @default(uuid()) @map("id")
+  CreatedAt    DateTime      @default(now()) @map("created_at")
+  GoalId       String?       @map("goal_id")
+  ProjectId    String?       @map("project_id")
+  AreaId       String        @map("area_id")
+  HabitId      String?       @map("habit_id")
+  JournalId    String?       @map("journal_id")
+  Tipo         String        @map("tipo") // "hito_alcanzado" | "objetivo_completado" | "habito_checkin" | "diario_entrada" | "racha_semanal" | "racha_mensual" | "ajuste"
+  Hito         Int?          @map("hito") // 25 | 50 | 75 | 100 (null salvo hito_alcanzado/objetivo_completado)
+  Xp           Int           @map("xp")
+  ReglaVersion Int           @default(1) @map("regla_version")
+  Goal         Goal?         @relation(fields: [GoalId], references: [Id], onDelete: Cascade)
+  Area         Area          @relation(fields: [AreaId], references: [Id], onDelete: Cascade)
+  Habit        Habit?        @relation(fields: [HabitId], references: [Id], onDelete: Cascade)
+  Journal      JournalEntry? @relation(fields: [JournalId], references: [Id], onDelete: SetNull)
+
+  @@index([AreaId, Tipo, CreatedAt])
+  @@map("xp_events")
+}
+
+model AreaRankEvent {
+  Id            String   @id @default(uuid()) @map("id")
+  AreaId        String   @map("area_id")
+  RankCode      String   @map("rank_code")
+  PrestigeCount Int      @default(0) @map("prestige_count") // vuelta del ciclo de 11 rangos (0 = primera vuelta)
+  ReachedAt     DateTime @default(now()) @map("reached_at")
+  Area          Area     @relation(fields: [AreaId], references: [Id], onDelete: Cascade)
+
+  @@unique([AreaId, PrestigeCount, RankCode])
+  @@map("area_rank_events")
+}
+
+model RankConfig {
+  Id               String       @id @default(uuid()) @map("id")
+  OrgId            String       @unique @map("org_id")
+  Enabled          Boolean      @default(true) @map("enabled")
+  XpGoalSemanal    Int          @default(10) @map("xp_goal_semanal")
+  XpGoalTrimestral Int          @default(40) @map("xp_goal_trimestral")
+  XpGoalAnual      Int          @default(100) @map("xp_goal_anual")
+  XpHabitCheckin   Int          @default(3) @map("xp_habit_checkin")
+  XpJournalEntry   Int          @default(5) @map("xp_journal_entry")
+  XpStreak7d       Int          @default(15) @map("xp_streak_7_d")
+  XpStreak30d      Int          @default(50) @map("xp_streak_30_d")
+  CreatedAt        DateTime     @default(now()) @map("created_at")
+  UpdatedAt        DateTime     @updatedAt @map("updated_at")
+
+  @@map("rank_configs")
+}
+
+model GoalKeyResult {
+  Id           String   @id @default(uuid()) @map("id")
+  GoalId       String   @map("goal_id")
+  Title        String   @map("title")
+  Unit         String?  @map("unit")
+  TargetValue  Float    @default(100) @map("target_value")
+  CurrentValue Float    @default(0) @map("current_value")
+  IsDone       Boolean  @default(false) @map("is_done")
+  Position     Float    @default(0) @map("position")
+  CreatedAt    DateTime @default(now()) @map("created_at")
+  UpdatedAt    DateTime @updatedAt @map("updated_at")
+  Goal         Goal     @relation(fields: [GoalId], references: [Id], onDelete: Cascade)
+
+  @@map("goal_key_results")
+}
+
+model Habit {
+  Id            String         @id @default(uuid()) @map("id")
+  OrgId         String         @map("org_id")
+  AreaId        String         @map("area_id")
+  Title         String         @map("title")
+  Icon          String?        @map("icon")
+  Color         String         @default("#6C5CE7") @map("color")
+  Frequency     String         @default("daily") @map("frequency") // "daily" | "weekly"
+  TargetPerWeek Int            @default(7) @map("target_per_week")
+  IsArchived    Boolean        @default(false) @map("is_archived")
+  CreatedAt     DateTime       @default(now()) @map("created_at")
+  UpdatedAt     DateTime       @updatedAt @map("updated_at")
+  DeletedAt     DateTime?      @map("deleted_at")
+  Area          Area           @relation(fields: [AreaId], references: [Id], onDelete: Cascade)
+  Checkins      HabitCheckin[]
+  XpEvents      XpEvent[]
+
+  @@map("habits")
+}
+
+model HabitCheckin {
+  Id        String   @id @default(uuid()) @map("id")
+  HabitId   String   @map("habit_id")
+  Date      DateTime @map("date")
+  CreatedAt DateTime @default(now()) @map("created_at")
+  Habit     Habit    @relation(fields: [HabitId], references: [Id], onDelete: Cascade)
+
+  @@unique([HabitId, Date])
+  @@map("habit_checkins")
+}
+
+model AreaSnapshot {
+  Id          String   @id @default(uuid()) @map("id")
+  OrgId       String   @map("org_id")
+  AreaId      String   @map("area_id")
+  WeekKey     String   @map("week_key")
+  ProgressPct Float    @map("progress_pct")
+  Health      String   @map("health")
+  WinsCount   Int      @default(0) @map("wins_count")
+  CreatedAt   DateTime @default(now()) @map("created_at")
+  Area        Area     @relation(fields: [AreaId], references: [Id], onDelete: Cascade)
+
+  @@unique([AreaId, WeekKey])
+  @@map("area_snapshots")
+}
+
+model JournalEntry {
+  Id        String    @id @default(uuid()) @map("id")
+  OrgId     String    @map("org_id")
+  AreaId    String?   @map("area_id")
+  GoalId    String?   @map("goal_id")
+  Content   String    @map("content")
+  CreatedAt DateTime  @default(now()) @map("created_at")
+  UpdatedAt DateTime  @updatedAt @map("updated_at")
+  DeletedAt DateTime? @map("deleted_at")
+  Area      Area?     @relation(fields: [AreaId], references: [Id], onDelete: SetNull)
+  Goal      Goal?     @relation(fields: [GoalId], references: [Id], onDelete: SetNull)
+  XpEvents  XpEvent[]
+
+  @@map("journal_entries")
+}
