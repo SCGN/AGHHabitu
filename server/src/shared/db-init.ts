@@ -4,6 +4,10 @@ import path from 'path';
 import { Client } from 'pg';
 import { config } from '../config';
 
+const LOCAL_DATABASE_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
+/** Una base remota (la común de desarrollo del equipo) es compartida: no se puede "arreglar" con `db push`. */
+export const isLocalDatabase = (url: string): boolean => LOCAL_DATABASE_HOSTS.has(new URL(url).hostname);
+
 export class DatabaseInitService {
   private static getServerRoot(): string {
     const candidates = [
@@ -71,8 +75,8 @@ export class DatabaseInitService {
       });
       console.log('✅ Migraciones aplicadas correctamente.');
     } catch (err: any) {
-      // `db push` puede descartar datos: solo se admite como recurso en desarrollo, nunca en producción.
-      if (config.NODE_ENV === 'production') {
+      // `db push` puede descartar datos: solo con una base local de desarrollo; nunca en producción ni en la base común del equipo.
+      if (config.NODE_ENV === 'production' || !isLocalDatabase(config.DATABASE_URL)) {
         console.error(`❌ Error ejecutando migrate deploy: ${err.message}`);
         throw err;
       }

@@ -2,7 +2,7 @@
   "version": "0.2.0",
   "configurations": [
     {
-      "name": "FlowHabitu: Chrome",
+      "name": "GradualHQ Habitu: Chrome",
       "type": "chrome",
       "request": "launch",
       "url": "http://localhost:4203",
@@ -11,7 +11,7 @@
       "preLaunchTask": "dev: full stack"
     },
     {
-      "name": "FlowHabitu: Brave",
+      "name": "GradualHQ Habitu: Brave",
       "type": "chrome",
       "request": "launch",
       "runtimeExecutable": "C:\\Program Files\\BraveSoftware\\Brave-Browser\\Application\\brave.exe",

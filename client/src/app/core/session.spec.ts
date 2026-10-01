@@ -228,3 +228,89 @@ describe('ConfigService', () => {
     expect(config.config()).toMatchObject({ gradualhqApiUrl: 'https://api.acme.io/api/v1', appKey: 'gradualhq-habitu' });
   });
 });
+describe('StandaloneSession: renovación de la sesión de GradualHQ', () => {
+  const fetchMock = vi.fn();
+  let session: StandaloneSession;
+  const count = (key: string) =>
+    fetchMock.mock.calls.filter(([url, init]) => `${init?.method ?? 'GET'} ${String(url).replace(GRADUALHQ, '')}` === key).length;
+
+  beforeEach(() => {
+    fetchMock.mockReset();
+    vi.stubGlobal('fetch', fetchMock);
+    localStorage.clear();
+    TestBed.configureTestingModule({});
+    session = TestBed.inject(StandaloneSession);
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  /** Simula la cookie de acceso caducada: todo responde 401 hasta que /auth/refresh tiene éxito. */
+  const expiredSession = (refresh: () => Response = () => json({})) => {
+    let renewed = false;
+    fetchMock.mockImplementation(async (url: string, init: RequestInit = {}) => {
+      const key = `${init.method ?? 'GET'} ${url.replace(GRADUALHQ, '')}`;
+      if (key === 'POST /auth/refresh') {
+        const response = refresh();
+        renewed = response.ok;
+        return response;
+      }
+      if (!renewed) return failure('Sesión caducada', 401);
+      if (key === 'GET /users/me') return json(me);
+      if (key === 'GET /organizations') return json(orgs);
+      if (key.startsWith('GET /apps/menu')) return json({ apps: [] });
+      if (key === 'POST /auth/app-token') return json({ token: 'renovado', expiresAt: inMinutes(15), orgSlug: 'acme' });
+      return failure('no encontrado', 404);
+    });
+  };
+
+  it('restore() con la cookie de acceso caducada renueva con /auth/refresh y entra sin pedir login', async () => {
+    expiredSession();
+    await session.restore();
+
+    expect(session.isAuthenticated()).toBe(true);
+    expect(count('POST /auth/refresh')).toBe(1);
+    const refreshCall = fetchMock.mock.calls.find(([url]) => String(url).endsWith('/auth/refresh'));
+    expect(refreshCall![1].credentials).toBe('include');
+  });
+
+  it('varias peticiones concurrentes con 401 provocan UNA sola renovación', async () => {
+    expiredSession();
+    await Promise.all([session.restore(), session.restore(), session.restore()]);
+
+    expect(count('POST /auth/refresh')).toBe(1);
+    expect(session.isAuthenticated()).toBe(true);
+  });
+
+  it('si la renovación falla queda anónimo, sin bucles de refresco', async () => {
+    expiredSession(() => failure('Refresco inválido', 401));
+    await session.restore();
+
+    expect(session.isAuthenticated()).toBe(false);
+    expect(session.restored()).toBe(true);
+    expect(count('POST /auth/refresh')).toBe(1);
+  });
+
+  it('el token de la app se pide de nuevo tras renovar la sesión caducada', async () => {
+    expiredSession();
+    await session.restore();
+    fetchMock.mockClear();
+    let first = true;
+    const previous = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async (url: string, init: RequestInit = {}) => {
+      if (String(url).endsWith('/auth/app-token') && first) {
+        first = false;
+        return failure('Sesión caducada', 401);
+      }
+      return previous(url, init);
+    });
+
+    await expect(session.getToken()).resolves.toBe('renovado');
+    expect(count('POST /auth/refresh')).toBe(1);
+    expect(count('POST /auth/app-token')).toBe(2);
+  });
+
+  it('un 401 de login (credenciales) no intenta renovar la sesión', async () => {
+    expiredSession();
+    await expect(session.login('ana@example.com', 'mala')).rejects.toMatchObject({ status: 401 });
+    expect(count('POST /auth/refresh')).toBe(0);
+  });
+});

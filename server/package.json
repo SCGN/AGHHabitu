@@ -1,6 +1,8 @@
 {
   "name": "gradualhq-habitu-server",
   "version": "1.0.0",
+
+  "engines": { "node": "^22.22.3 || ^24.15.0 || >=26.0.0" },
   "description": "GradualHQ Habitu: áreas de vida, objetivos, hábitos, diario, logros y XP (API)",
   "main": "dist/server.js",
   "private": true,

@@ -9,3 +9,6 @@ coverage/
 !.env.example
 #.vscode/*
 !.vscode/extensions.json
+
+# Copias de seguridad locales
+*.bak

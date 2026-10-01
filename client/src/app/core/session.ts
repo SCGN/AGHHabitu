@@ -9,6 +9,8 @@ import { ConfigService } from './config.service';
 export const HABITU_SESSION = new InjectionToken<GradualSession>('HABITU_SESSION');
 
 const RENEW_MARGIN_MS = 60_000;
+/** Las rutas de autenticación responden 401 por credenciales, no por sesión caducada; app-token sí depende de la sesión. */
+const canRenewSession = (path: string) => !path.startsWith('/auth/') || path === '/auth/app-token';
 const STORAGE_KEY = 'gradualhq-habitu.org';
 /** Clave anterior al renombrado a GradualHQ: se lee para no perder la organización recordada. */
 const LEGACY_STORAGE_KEY = 'flowhabitu.org';
@@ -54,6 +56,7 @@ export class StandaloneSession implements GradualSession {
   private tokenCache = new Map<string, Promise<AppTokenResponse>>();
   private readonly peerApis = signal<Record<string, string>>({});
   private readonly _capabilities = signal<string[] | undefined>(undefined);
+  private renewing: Promise<boolean> | null = null;
 
   private readonly _user = signal<Me | null>(null);
   private readonly _org = signal<OrgInfo | null>(null);
@@ -81,15 +84,29 @@ export class StandaloneSession implements GradualSession {
     return { id: user?.id ?? '', email: user?.email ?? '', fullName: user?.fullName, avatarUrl: user?.avatarUrl };
   }
 
-  private async host<T>(path: string, init: RequestInit = {}): Promise<T> {
+  private async host<T>(path: string, init: RequestInit = {}, renewed = false): Promise<T> {
     const response = await fetch(`${this.config.config().gradualhqApiUrl}${path}`, {
       ...init,
       credentials: 'include',
       headers: { 'content-type': 'application/json', ...init.headers },
     });
+    if (response.status === 401 && !renewed && canRenewSession(path) && (await this.renewSession())) {
+      return this.host<T>(path, init, true);
+    }
     const body = (await response.json().catch(() => null)) as { data?: T; error?: { message?: string } } | null;
     if (!response.ok) throw new StandaloneError(body?.error?.message ?? `Error ${response.status}`, response.status);
     return (body && 'data' in body ? body.data : body) as T;
+  }
+
+  /**
+   * La cookie de acceso de GradualHQ dura 15 min y la de refresco 7 días: ante un 401 se renueva la sesión una sola vez,
+   * compartida por todas las peticiones concurrentes, igual que hace el interceptor del host.
+   */
+  private renewSession(): Promise<boolean> {
+    this.renewing ??= fetch(`${this.config.config().gradualhqApiUrl}/auth/refresh`, { method: 'POST', credentials: 'include' })
+      .then((response) => response.ok, () => false)
+      .finally(() => (this.renewing = null));
+    return this.renewing;
   }
 
   /** ¿Hay ya una sesión con GradualHQ (cookie)? Se llama al arrancar. */

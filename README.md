@@ -19,8 +19,13 @@ Aplicación **independiente** de la plataforma GradualHQ: se ejecuta sola (con s
 **Cliente**: Áreas, objetivos, semana, hábitos, diario, logros y ranking. Expone `./Routes` (`createRoutes(session)`) para que GradualHQ lo monte, y trae su propio login para el modo autónomo (`config.json` en runtime: `gradualhqApiUrl`, `apiUrl`).
 
 ## Puesta en marcha (desarrollo)
+
+> **Recomendado:** usa la puesta en marcha única del host (`../gradualhq/README.md` → `scripts/setup.ps1` y luego `scripts/dev-all.ps1`): compila los contratos, instala las cuatro apps y crea los `server/.env` con la misma clave y el mismo secreto.
+>
+> Para iniciar sesión, también en modo autónomo (`http://localhost:4203`), GradualHQ tiene que estar en marcha (`:3000`): las credenciales y la sesión son suyas, y aquí se reutilizan sin volver a pedir login. Este `server/.env` necesita la **misma** `JWT_PUBLIC_KEY` y el **mismo** `GRADUALHQ_EVENTS_SECRET` que `../gradualhq/server/.env`; si no coinciden, las llamadas responden 401/403. Usa siempre `localhost`, no `127.0.0.1`.
+
 ```bash
-# Requisitos: Node 22, PostgreSQL, y el repositorio gradualhq-contracts clonado como hermano de esta carpeta
+# Requisitos: Node 22.22.3+ o 24.15+, acceso a la base común de desarrollo (ver README del host), y el repositorio gradualhq-contracts clonado como hermano de esta carpeta
 (cd ../gradualhq-contracts && npm ci && npm run build)
 
 cd server
@@ -49,4 +54,4 @@ pwsh -File .\run-qa.ps1 -TargetDir (Get-Item .\server).FullName
 `GET /health` responde `{ "app": "GradualHQ Habitu" }` (clave de AGHFailover: `gradualhq-habitu`).
 
 ## Alta en GradualHQ
-Desde `gradualhq/server`: `npm run seed:catalog` (o el gestor de menús del administrador) registra esta app en el catálogo.
+En desarrollo, GradualHQ da de alta esta app en su catálogo al arrancar (idempotente). Para repetirlo a mano o con otras URL, desde `../gradualhq/server`: `npm run seed:catalog`.
