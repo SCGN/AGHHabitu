@@ -7,5 +7,5 @@ coverage/
 .env
 .env.*
 !.env.example
-.vscode/*
+#.vscode/*
 !.vscode/extensions.json

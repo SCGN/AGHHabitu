@@ -1,0 +1,93 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "server: dev",
+      "type": "shell",
+      "command": "npm run dev",
+      "options": { "cwd": "${workspaceFolder}/server" },
+      "isBackground": true,
+      "presentation": { "reveal": "always", "panel": "dedicated", "group": "flowhabitu" },
+      "problemMatcher": {
+        "owner": "flowhabitu-server",
+        "pattern": { "regexp": "^__no_problems__(.)$", "file": 1, "location": 1, "message": 1 },
+        "background": {
+          "activeOnStart": true,
+          "beginsPattern": "Sincronizando migraciones",
+          "endsPattern": "Server listening at|EADDRINUSE"
+        }
+      }
+    },
+    {
+      "label": "client: start",
+      "type": "shell",
+      "command": "npm start",
+      "options": { "cwd": "${workspaceFolder}/client" },
+      "isBackground": true,
+      "presentation": { "reveal": "always", "panel": "dedicated", "group": "flowhabitu" },
+      "problemMatcher": {
+        "owner": "flowhabitu-client",
+        "pattern": { "regexp": "^__no_problems__(.)$", "file": 1, "location": 1, "message": 1 },
+        "background": {
+          "activeOnStart": true,
+          "beginsPattern": "Generating|Building|Compiling",
+          "endsPattern": "Application bundle generation complete|Local:|EADDRINUSE"
+        }
+      }
+    },
+    {
+      "label": "free ports",
+      "type": "shell",
+      "command": "powershell",
+      "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${workspaceFolder}/.vscode/free-ports.ps1"],
+      "presentation": { "reveal": "silent", "panel": "shared", "group": "flowhabitu" },
+      "problemMatcher": []
+    },
+    {
+      "label": "scgnstorage: dev",
+      "type": "shell",
+      "command": "go run ./cmd/server",
+      "options": { "cwd": "D:/Desarrollo/Dart/SCGNStorage/SCGNStorage/backend" },
+      "isBackground": true,
+      "presentation": { "reveal": "always", "panel": "dedicated", "group": "flowhabitu" },
+      "problemMatcher": {
+        "owner": "scgnstorage-server",
+        "pattern": { "regexp": "^__no_problems__(.)$", "file": 1, "location": 1, "message": 1 },
+        "background": {
+          "activeOnStart": true,
+          "beginsPattern": "Iniciando",
+          "endsPattern": "Servidor HTTP iniciado|EADDRINUSE"
+        }
+      }
+    },
+    {
+      "label": "host-server: dev",
+      "type": "shell",
+      "command": "npm run dev",
+      "options": { "cwd": "D:/Desarrollo/Angular/GradualHQ/GradualHQ/GradualHQ/server" },
+      "isBackground": true,
+      "presentation": { "reveal": "always", "panel": "dedicated", "group": "flowhabitu" },
+      "problemMatcher": {
+        "owner": "gradualhq-host-server",
+        "pattern": { "regexp": "^__no_problems__(.)$", "file": 1, "location": 1, "message": 1 },
+        "background": {
+          "activeOnStart": true,
+          "beginsPattern": "Sincronizando|Iniciando|Server",
+          "endsPattern": "Server listening at|EADDRINUSE|listening on"
+        }
+      }
+    },
+    {
+      "label": "dev: start servers",
+      "dependsOn": ["host-server: dev", "server: dev", "client: start", "scgnstorage: dev"],
+      "dependsOrder": "parallel",
+      "problemMatcher": []
+    },
+    {
+      "label": "dev: full stack",
+      "dependsOn": ["free ports", "dev: start servers"],
+      "dependsOrder": "sequence",
+      "problemMatcher": []
+    }
+  ]
+}
