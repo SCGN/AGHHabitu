@@ -64,7 +64,7 @@
       "label": "host-server: dev",
       "type": "shell",
       "command": "npm run dev",
-      "options": { "cwd": "D:/Desarrollo/Angular/GradualHQ/GradualHQ/GradualHQ/server" },
+      "options": { "cwd": "${workspaceFolder}/../GradualHQ/server" },
       "isBackground": true,
       "presentation": { "reveal": "always", "panel": "dedicated", "group": "flowhabitu" },
       "problemMatcher": {
@@ -79,7 +79,7 @@
     },
     {
       "label": "dev: start servers",
-      "dependsOn": ["host-server: dev", "server: dev", "client: start", "scgnstorage: dev"],
+      "dependsOn": ["host-server: dev", "server: dev", "client: start"],
       "dependsOrder": "parallel",
       "problemMatcher": []
     },
