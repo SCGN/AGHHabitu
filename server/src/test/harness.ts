@@ -3,10 +3,9 @@ import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import EmbeddedPostgres from 'embedded-postgres';
-import Fastify, { FastifyInstance } from 'fastify';
-import { EVENT_TYPES, type CardActionSyncRequest, type CardState } from '@gradualhq/contracts/schemas';
-import { errorHandler, signedRoutesPlugin } from '@gradualhq/contracts/server';
-import { TEST_EVENTS_SECRET, createFakeHost, deliverEvent, makeKeyPair, signTestToken, type TestIdentity } from '@gradualhq/contracts/testing';
+import type { FastifyInstance } from 'fastify';
+import { EVENT_TYPES, type CardActionSyncRequest, type CardState, type EventEnvelope } from '../platform/contracts';
+import { TEST_APP_SECRET, createFakeHost, deliverEvent, makeKeyPair, signTestToken, testJwks, type TestIdentity } from './platform-testing';
 
 async function freePort(): Promise<number> {
   return new Promise((resolve, reject) => {
@@ -26,52 +25,39 @@ export interface FakeKanbanState {
   cards: Map<string, CardState>;
   archivedByGoal: Map<string, number>;
   actionSyncs: CardActionSyncRequest[];
-  events: { type: string; orgId: string; payload: Record<string, unknown> }[];
+  /** Eventos que Habitu publica en el bus del host (el host los entrega a Kanban). */
+  events: EventEnvelope[];
   down: boolean;
 }
 
-/** GradualHQ Kanban simulado: rutas internas firmadas (/internal/cards/*, /internal/goals/card-stats) y buzón de eventos. */
-function createFakeKanban(secret: string) {
-  const state: FakeKanbanState = { cards: new Map(), archivedByGoal: new Map(), actionSyncs: [], events: [], down: false };
-  const app: FastifyInstance = Fastify();
-  app.setErrorHandler(errorHandler);
-  void app.register(signedRoutesPlugin, {
-    secret,
-    routes: {
-      '/api/v1/internal/cards/state': async (body) => ({
-        cards: (body as { cardIds: string[] }).cardIds.flatMap((id) => (state.cards.has(id) ? [state.cards.get(id) as CardState] : [])),
-      }),
-      '/api/v1/internal/cards/action-sync': async (body) => {
-        const request = body as CardActionSyncRequest;
-        state.actionSyncs.push(request);
-        return {
-          card: state.cards.get(request.cardId) ?? null,
-          subtasks: request.subtasks?.map((s, i) => ({ ...s, cardId: s.cardId ?? `sub-card-${i}` })),
-        };
-      },
-      '/api/v1/internal/goals/card-stats': async (body) => ({
-        stats: Object.fromEntries(
-          (body as { goalIds: string[] }).goalIds.map((id) => [id, { archived: state.archivedByGoal.get(id) ?? 0, total: (state.archivedByGoal.get(id) ?? 0) + 1 }]),
-        ),
-      }),
-      '/api/v1/internal/events': async (body) => {
-        state.events.push(body as { type: string; orgId: string; payload: Record<string, unknown> });
-        return { status: 'ok' };
-      },
+/** GradualHQ Kanban simulado detrás del relay del host (/internal/cards/*, /internal/goals/card-stats). */
+function createFakeKanban(host: ReturnType<typeof createFakeHost>) {
+  const state: FakeKanbanState = { cards: new Map(), archivedByGoal: new Map(), actionSyncs: [], events: host.state.published, down: false };
+  const routes: Record<string, (body: Record<string, unknown>) => unknown> = {
+    'internal/cards/state': (body) => ({
+      cards: (body['cardIds'] as string[]).flatMap((id) => (state.cards.has(id) ? [state.cards.get(id) as CardState] : [])),
+    }),
+    'internal/cards/action-sync': (body) => {
+      const request = body as unknown as CardActionSyncRequest;
+      state.actionSyncs.push(request);
+      return {
+        card: state.cards.get(request.cardId) ?? null,
+        subtasks: request.subtasks?.map((s, i) => ({ ...s, cardId: s.cardId ?? `sub-card-${i}` })),
+      };
     },
-  });
-  const fetchImpl = (async (input: string, init: RequestInit) => {
+    'internal/goals/card-stats': (body) => ({
+      stats: Object.fromEntries(
+        (body['goalIds'] as string[]).map((id) => [id, { archived: state.archivedByGoal.get(id) ?? 0, total: (state.archivedByGoal.get(id) ?? 0) + 1 }]),
+      ),
+    }),
+  };
+  host.state.peers.set('gradualhq-kanban', async (path, body) => {
     if (state.down) throw new Error('ECONNREFUSED');
-    await app.ready();
-    const res = await app.inject({
-      method: (init.method ?? 'POST') as 'POST',
-      url: new URL(input).pathname,
-      headers: init.headers as Record<string, string>,
-      payload: init.body as string,
-    });
-    return new Response(res.body, { status: res.statusCode });
-  }) as typeof fetch;
-  return { app, state, fetchImpl };
+    const route = routes[path];
+    if (!route) throw new Error(`Ruta de Kanban no simulada: ${path}`);
+    return route(body);
+  });
+  return { state };
 }
 
 export interface Harness {
@@ -110,27 +96,18 @@ export async function bootstrap(): Promise<Harness> {
     NODE_ENV: 'test',
     FAILOVER_APP_KEY: 'gradualhq-habitu',
     DATABASE_URL: `postgresql://postgres:test@127.0.0.1:${port}/gradualhq_habitu_test?schema=public`,
-    JWT_PUBLIC_KEY: keys.publicKey,
-    GRADUALHQ_EVENTS_SECRET: TEST_EVENTS_SECRET,
+    GRADUALHQ_APP_SECRET: TEST_APP_SECRET,
     HOST_BASE_URL: 'http://host.test',
-    PEER_KANBAN_URL: 'http://kanban.test/api/v1',
   });
 
-  const host = createFakeHost();
-  const kanban = createFakeKanban(TEST_EVENTS_SECRET);
+  const host = createFakeHost('gradualhq-habitu');
+  const kanban = createFakeKanban(host);
   const { buildApp } = await import('../app.js');
   const { prisma } = await import('../shared/prisma.js');
-  const app = await buildApp({
-    hostFetch: host.fetchImpl,
-    peerFetch: kanban.fetchImpl,
-    eventsFetch: async (url, init) => {
-      const res = await kanban.fetchImpl(url, init as RequestInit);
-      return { status: res.status, ok: res.ok };
-    },
-  });
+  const app = await buildApp({ hostFetch: host.fetchImpl, jwks: testJwks(keys.publicKey) });
   await app.ready();
 
-  const event: Harness['event'] = (type, payload, orgId = ORG.id, id) => deliverEvent(app, TEST_EVENTS_SECRET, { type, orgId, payload, id });
+  const event: Harness['event'] = (type, payload, orgId = ORG.id, id) => deliverEvent(app, { type, orgId, payload, id });
 
   return {
     app,

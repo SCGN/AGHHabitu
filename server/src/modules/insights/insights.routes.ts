@@ -1,6 +1,6 @@
 import { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import type { MetricsSummary, SearchHit } from '@gradualhq/contracts/schemas';
+import type { MetricsSummary, SearchHit } from '../../platform/contracts';
 import { prisma } from '../../shared/prisma';
 import { services } from '../../shared/services';
 

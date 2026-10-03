@@ -3,29 +3,23 @@ import path from 'path';
 import { z } from 'zod';
 
 dotenv.config({ path: path.join(__dirname, '../../.env'), override: false, quiet: true });
-// Nombre de la variable anterior al renombrado a GradualHQ; se acepta hasta retirar los alias de compatibilidad.
-process.env['GRADUALHQ_EVENTS_SECRET'] ??= process.env['FLOW_EVENTS_SECRET'];
-
-const pem = z
-  .string()
-  .min(50)
-  .transform((value) => value.replace(/\\n/g, '\n'));
 
 const csv = z.string().transform((value) => value.split(',').map((item) => item.trim()).filter(Boolean));
+const optionalUrl = z.string().url().optional().or(z.literal('').transform(() => undefined));
 
 const envSchema = z.object({
   PORT: z.coerce.number().default(3003),
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
   DATABASE_URL: z.string().url(),
-  /** Clave PÚBLICA de GradualHQ: esta app solo verifica tokens, nunca los emite. */
-  JWT_PUBLIC_KEY: pem,
-  GRADUALHQ_EVENTS_SECRET: z.string().min(16),
-  /** Raíz del host (sin /api/v1): de ahí cuelga /internal. */
+  /** Raíz del host (sin /api/v1): de ahí cuelgan /internal y /.well-known/jwks.json. */
   HOST_BASE_URL: z.string().url().default('http://localhost:3000'),
+  /** Claves públicas del host para verificar tokens. Por defecto, el JWKS de HOST_BASE_URL. */
+  HOST_JWKS_URL: optionalUrl,
+  /** Secreto propio de esta app (firma v2). Lo deriva el host: `npm run app-secret -- gradualhq-habitu`. */
+  GRADUALHQ_APP_SECRET: z.string().min(32),
+  GRADUALHQ_KEY_VERSION: z.coerce.number().int().min(1).default(1),
   CORS_ORIGINS: csv.default('http://localhost:4200,http://localhost:4203'),
   FAILOVER_APP_KEY: z.string().default('gradualhq-habitu'),
-  /** URL base de la API de GradualHQ Kanban (con /api/v1). Vacío = Kanban no instalado: se degrada sin fallar. */
-  PEER_KANBAN_URL: z.string().url().optional().or(z.literal('').transform(() => undefined)),
 });
 
 const parsed = envSchema.safeParse(process.env);
@@ -37,3 +31,4 @@ if (!parsed.success) {
 
 export const config = parsed.data;
 export const APP_KEY = 'gradualhq-habitu';
+export const HOST_JWKS_URL = config.HOST_JWKS_URL ?? new URL('.well-known/jwks.json', config.HOST_BASE_URL.replace(/\/?$/, '/')).toString();

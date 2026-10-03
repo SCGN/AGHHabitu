@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import type { GradualSession } from '@gradualhq/contracts/schemas';
+import type { GradualSession } from './platform-contracts';
 import { injectCan } from './capabilities';
 import { HABITU_SESSION } from './session';
 

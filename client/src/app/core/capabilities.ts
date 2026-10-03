@@ -1,5 +1,5 @@
 import { inject } from '@angular/core';
-import { sessionCan } from '@gradualhq/contracts/schemas';
+import { sessionCan } from './platform-contracts';
 import { HABITU_SESSION } from './session';
 
 /** ¿Permite el rol del usuario esta acción? El servidor lo impone igualmente: aquí solo se ocultan los controles. */

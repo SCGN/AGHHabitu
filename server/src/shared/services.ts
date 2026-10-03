@@ -1,13 +1,15 @@
+import type { JWTVerifyGetKey } from 'jose';
 import {
-  HttpEventPublisher,
   cachedProjection,
-  createPeerClient,
   createSatelliteKit,
+  remoteJwks,
+  type EventPublisher,
   type IdempotencyStore,
+  type InboundOptions,
+  type NonceStore,
   type SatelliteKit,
-} from '@gradualhq/contracts/server';
+} from '../platform';
 import {
-  EVENT_TYPES,
   cardActionSyncResponseSchema,
   cardStateResponseSchema,
   goalCardStatsResponseSchema,
@@ -17,11 +19,11 @@ import {
   type CardStateResponse,
   type GoalCardStatsRequest,
   type GoalCardStatsResponse,
-} from '@gradualhq/contracts/schemas';
-import { APP_KEY, config } from '../config';
+} from '../platform/contracts';
+import { APP_KEY, HOST_JWKS_URL, config } from '../config';
 import { prisma } from './prisma';
 
-/** GradualHQ Kanban visto desde Habitu: comandos y consultas por rutas internas firmadas. Todas pueden fallar; quien llama degrada. */
+/** GradualHQ Kanban visto desde Habitu: comandos y consultas a través del relay del host. Todas pueden fallar; quien llama degrada. */
 export interface KanbanPeer {
   cardStates(request: CardStateRequest): Promise<CardStateResponse>;
   actionSync(request: CardActionSyncRequest): Promise<CardActionSyncResponse>;
@@ -31,60 +33,75 @@ export interface KanbanPeer {
 export interface Services {
   kit: SatelliteKit;
   idempotency: IdempotencyStore;
-  /** null si Kanban no está instalado (PEER_KANBAN_URL vacío). */
-  kanban: KanbanPeer | null;
-  events: HttpEventPublisher;
+  /** Verificación de lo que llega del host (eventos y llamadas reenviadas por el relay). */
+  inbound: InboundOptions;
+  kanban: KanbanPeer;
+  events: EventPublisher;
 }
 
 export interface ServiceOverrides {
+  /** Transporte HTTP hacia el host (tests). */
   hostFetch?: typeof fetch;
-  peerFetch?: typeof fetch;
-  eventsFetch?: ConstructorParameters<typeof HttpEventPublisher>[0]['fetchImpl'];
+  /** Claves públicas con las que se verifican los tokens (tests: JWKS local). */
+  jwks?: JWTVerifyGetKey;
 }
 
+/** Idempotencia en base de datos: sobrevive a reinicios (la entrega de eventos es "al menos una vez"). */
 const dbIdempotency: IdempotencyStore = {
   async claim(eventId) {
-    try {
-      await prisma.processedEvent.create({ data: { EventId: eventId } });
-      return true;
-    } catch {
-      return false;
-    }
+    const { count } = await prisma.processedEvent.createMany({ data: [{ EventId: eventId }], skipDuplicates: true });
+    return count === 1;
   },
 };
 
+/** Nonces de las llamadas firmadas del host: la clave primaria detecta las repeticiones de forma atómica. */
+const dbNonces: NonceStore = {
+  async claim(appKey, nonce, expiresAt) {
+    const { count } = await prisma.requestNonce.createMany({ data: [{ AppKey: appKey, Nonce: nonce, ExpiresAt: expiresAt }], skipDuplicates: true });
+    return count === 1;
+  },
+};
+
+export async function purgeExpiredNonces(now: Date = new Date()): Promise<number> {
+  const { count } = await prisma.requestNonce.deleteMany({ where: { ExpiresAt: { lt: now } } });
+  return count;
+}
+
+const KANBAN = 'gradualhq-kanban';
+
 export function createServices(overrides: ServiceOverrides = {}): Services {
-  const peerUrl = config.PEER_KANBAN_URL?.replace(/\/+$/, '');
-  const peer = peerUrl ? createPeerClient({ baseUrl: `${peerUrl}/`, secret: config.GRADUALHQ_EVENTS_SECRET, fetchImpl: overrides.peerFetch }) : null;
+  const kit = createSatelliteKit({
+    appKey: APP_KEY,
+    keys: overrides.jwks ?? remoteJwks(HOST_JWKS_URL),
+    appSecret: config.GRADUALHQ_APP_SECRET,
+    keyVersion: config.GRADUALHQ_KEY_VERSION,
+    hostBaseUrl: config.HOST_BASE_URL,
+    fetchImpl: overrides.hostFetch,
+    projection: cachedProjection({
+      async upsert(user) {
+        await prisma.appUser.upsert({
+          where: { Id: user.id },
+          create: { Id: user.id, Email: user.email, FullName: user.fullName ?? user.email },
+          update: { Email: user.email, ...(user.fullName ? { FullName: user.fullName } : {}) },
+        });
+      },
+    }),
+  });
 
   return {
-    kit: createSatelliteKit({
-      appKey: APP_KEY,
-      publicKey: config.JWT_PUBLIC_KEY,
-      eventsSecret: config.GRADUALHQ_EVENTS_SECRET,
-      hostBaseUrl: config.HOST_BASE_URL,
-      fetchImpl: overrides.hostFetch,
-      projection: cachedProjection({
-        async upsert(user) {
-          await prisma.appUser.upsert({
-            where: { Id: user.id },
-            create: { Id: user.id, Email: user.email, FullName: user.fullName ?? user.email },
-            update: { Email: user.email, ...(user.fullName ? { FullName: user.fullName } : {}) },
-          });
-        },
-      }),
-    }),
+    kit,
     idempotency: dbIdempotency,
-    kanban: peer && {
-      cardStates: async (request) => cardStateResponseSchema.parse(await peer.post('internal/cards/state', request)),
-      actionSync: async (request) => cardActionSyncResponseSchema.parse(await peer.post('internal/cards/action-sync', request)),
-      goalCardStats: async (request) => goalCardStatsResponseSchema.parse(await peer.post('internal/goals/card-stats', request)),
+    inbound: {
+      appSecret: config.GRADUALHQ_APP_SECRET,
+      keyVersion: config.GRADUALHQ_KEY_VERSION,
+      nonces: dbNonces,
     },
-    events: new HttpEventPublisher({
-      secret: config.GRADUALHQ_EVENTS_SECRET,
-      subscribers: (type) => (peerUrl && (type === EVENT_TYPES.goalDeleted || type === EVENT_TYPES.goalUpserted) ? [`${peerUrl}/internal/events`] : []),
-      fetchImpl: overrides.eventsFetch,
-    }),
+    kanban: {
+      cardStates: async (request) => cardStateResponseSchema.parse(await kit.relay(KANBAN, 'internal/cards/state', request)),
+      actionSync: async (request) => cardActionSyncResponseSchema.parse(await kit.relay(KANBAN, 'internal/cards/action-sync', request)),
+      goalCardStats: async (request) => goalCardStatsResponseSchema.parse(await kit.relay(KANBAN, 'internal/goals/card-stats', request)),
+    },
+    events: kit.events,
   };
 }
 

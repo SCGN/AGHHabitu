@@ -6,8 +6,8 @@ import {
   projectPurgedSchema,
   projectUpsertedSchema,
   userUpdatedSchema,
-} from '@gradualhq/contracts/schemas';
-import type { EventHandler } from '@gradualhq/contracts/server';
+} from '../platform/contracts';
+import type { EventHandler } from '../platform';
 import { WinService } from '../modules/wins/wins.service';
 import { WeeklyActionService } from '../modules/weekly-actions/weekly-actions.service';
 import { XpService } from '../modules/xp/xp.service';

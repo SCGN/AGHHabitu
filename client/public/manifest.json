@@ -1,0 +1,7 @@
+{
+  "appKey": "gradualhq-habitu",
+  "angular": "22",
+  "rxjs": "7",
+  "nativeFederation": "22",
+  "apiVersion": "1.0.0"
+}

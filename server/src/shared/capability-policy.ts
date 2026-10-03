@@ -1,4 +1,4 @@
-import type { CapabilityPolicyOptions } from '@gradualhq/contracts/server';
+import type { CapabilityPolicyOptions } from '../platform';
 
 const areas = 'area.manage';
 const goals = 'goal.manage';

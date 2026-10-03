@@ -1,12 +1,8 @@
 import assert from 'node:assert/strict';
-import { generateKeyPairSync } from 'node:crypto';
 import { test } from 'node:test';
 
-const keys = generateKeyPairSync('rsa', { modulusLength: 2048, publicKeyEncoding: { type: 'spki', format: 'pem' }, privateKeyEncoding: { type: 'pkcs8', format: 'pem' } });
 process.env['DATABASE_URL'] ??= 'postgresql://postgres:x@localhost:5432/prueba';
-process.env['JWT_PUBLIC_KEY'] ??= keys.publicKey;
-process.env['JWT_PRIVATE_KEY'] ??= keys.privateKey;
-process.env['GRADUALHQ_EVENTS_SECRET'] ??= 'secreto-de-prueba-0123456789';
+process.env['GRADUALHQ_APP_SECRET'] ??= 'secreto-propio-de-la-app-de-pruebas-0123456789';
 
 test('db push solo se permite contra una base local; nunca contra la base común remota del equipo', async () => {
   const { isLocalDatabase } = await import('./db-init.js');

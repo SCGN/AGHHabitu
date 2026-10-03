@@ -1,5 +1,5 @@
 import { FastifyInstance } from 'fastify';
-import { isOrgAdmin } from '@gradualhq/contracts/server';
+import { isOrgAdmin } from '../../platform';
 import { prisma } from '../../shared/prisma';
 import { applyProjectSnapshot } from '../../shared/projects';
 import { services } from '../../shared/services';

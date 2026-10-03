@@ -1,5 +1,5 @@
 import { Injectable, InjectionToken, computed, inject, signal } from '@angular/core';
-import type { AppTokenResponse, GradualSession, MenuResponse } from '@gradualhq/contracts/schemas';
+import type { AppTokenResponse, GradualSession, MenuResponse } from './platform-contracts';
 import { ConfigService } from './config.service';
 
 /**

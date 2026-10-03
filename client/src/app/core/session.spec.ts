@@ -221,11 +221,11 @@ describe('ConfigService', () => {
     await config.load();
     expect(config.config().appKey).toBe('gradualhq-habitu');
   });
-  it('compatibilidad: acepta un config.json anterior al renombrado (flowbaseApiUrl y la clave de app antigua)', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ flowbaseApiUrl: 'https://api.acme.io/api/v1/', appKey: 'flowhabitu' }))));
+  it('H-5: las claves anteriores al renombrado (flowbaseApiUrl) ya no se leen', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ flowbaseApiUrl: 'https://api.acme.io/api/v1/' }))));
     const config = TestBed.inject(ConfigService);
     await config.load();
-    expect(config.config()).toMatchObject({ gradualhqApiUrl: 'https://api.acme.io/api/v1', appKey: 'gradualhq-habitu' });
+    expect(config.config().gradualhqApiUrl).toBe('http://localhost:3000/api/v1');
   });
 });
 describe('StandaloneSession: renovación de la sesión de GradualHQ', () => {

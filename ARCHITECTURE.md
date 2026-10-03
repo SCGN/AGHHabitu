@@ -28,7 +28,7 @@ GradualHQ Habitu es un módulo satélite de desarrollo personal y crecimiento (m
 - **Por qué**: Garantiza independencia de ciclo de despliegue respecto al Host GradualHQ sin duplicar código ni reescribir la interfaz.
 
 ### 2. Autenticación Delegada e Identidad sin Persistencia Local de Usuarios
-- **Decisión**: Las credenciales residen en el backend central de GradualHQ (`/auth/login`). Habitu verifica tokens JWT firmados asimétricamente (RS256 con `aud = gradualhq-habitu`) usando la clave pública cargada en `JWT_PUBLIC_KEY`.
+- **Decisión**: Las credenciales residen en el backend central de GradualHQ (`/auth/login`). Habitu verifica tokens JWT firmados asimétricamente (RS256 con `aud = gradualhq-habitu`) usando las claves públicas del JWKS del host (`HOST_BASE_URL/.well-known/jwks.json`).
 - **Por qué**: Evita la duplicación de cuentas, hash de contraseñas y brechas de seguridad distribuida entre microservicios.
 
 ### 3. Aislamiento de Base de Datos y Multi-Tenancy

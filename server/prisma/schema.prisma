@@ -23,10 +23,10 @@ model AppUser {
 }
 
 model ProjectRef {
-  Id        String    @id @map("id")
-  OrgId     String    @map("org_id")
-  Name      String    @map("name")
-  Slug      String    @map("slug")
+  Id         String    @id @map("id")
+  OrgId      String    @map("org_id")
+  Name       String    @map("name")
+  Slug       String    @map("slug")
   Color      String?   @map("color")
   Icon       String?   @map("icon")
   IsArchived Boolean   @default(false) @map("is_archived")
@@ -107,18 +107,18 @@ model WeeklyAction {
 }
 
 model Win {
-  Id             String       @id @default(uuid()) @map("id")
-  OrgId          String       @map("org_id")
-  CardId         String?      @map("card_id")
-  CardTitle      String       @map("card_title")
-  AreaId         String?      @map("area_id")
-  GoalId         String?      @map("goal_id")
-  ReflectionNote String?      @map("reflection_note")
-  CompletedAt    DateTime     @default(now()) @map("completed_at")
-  CreatedAt      DateTime     @default(now()) @map("created_at")
-  UpdatedAt      DateTime     @updatedAt @map("updated_at")
-  Area           Area?        @relation(fields: [AreaId], references: [Id], onDelete: SetNull)
-  Goal           Goal?        @relation(fields: [GoalId], references: [Id], onDelete: SetNull)
+  Id             String   @id @default(uuid()) @map("id")
+  OrgId          String   @map("org_id")
+  CardId         String?  @map("card_id")
+  CardTitle      String   @map("card_title")
+  AreaId         String?  @map("area_id")
+  GoalId         String?  @map("goal_id")
+  ReflectionNote String?  @map("reflection_note")
+  CompletedAt    DateTime @default(now()) @map("completed_at")
+  CreatedAt      DateTime @default(now()) @map("created_at")
+  UpdatedAt      DateTime @updatedAt @map("updated_at")
+  Area           Area?    @relation(fields: [AreaId], references: [Id], onDelete: SetNull)
+  Goal           Goal?    @relation(fields: [GoalId], references: [Id], onDelete: SetNull)
 
   @@map("wins")
 }
@@ -192,18 +192,18 @@ model AreaRankEvent {
 }
 
 model RankConfig {
-  Id               String       @id @default(uuid()) @map("id")
-  OrgId            String       @unique @map("org_id")
-  Enabled          Boolean      @default(true) @map("enabled")
-  XpGoalSemanal    Int          @default(10) @map("xp_goal_semanal")
-  XpGoalTrimestral Int          @default(40) @map("xp_goal_trimestral")
-  XpGoalAnual      Int          @default(100) @map("xp_goal_anual")
-  XpHabitCheckin   Int          @default(3) @map("xp_habit_checkin")
-  XpJournalEntry   Int          @default(5) @map("xp_journal_entry")
-  XpStreak7d       Int          @default(15) @map("xp_streak_7_d")
-  XpStreak30d      Int          @default(50) @map("xp_streak_30_d")
-  CreatedAt        DateTime     @default(now()) @map("created_at")
-  UpdatedAt        DateTime     @updatedAt @map("updated_at")
+  Id               String   @id @default(uuid()) @map("id")
+  OrgId            String   @unique @map("org_id")
+  Enabled          Boolean  @default(true) @map("enabled")
+  XpGoalSemanal    Int      @default(10) @map("xp_goal_semanal")
+  XpGoalTrimestral Int      @default(40) @map("xp_goal_trimestral")
+  XpGoalAnual      Int      @default(100) @map("xp_goal_anual")
+  XpHabitCheckin   Int      @default(3) @map("xp_habit_checkin")
+  XpJournalEntry   Int      @default(5) @map("xp_journal_entry")
+  XpStreak7d       Int      @default(15) @map("xp_streak_7_d")
+  XpStreak30d      Int      @default(50) @map("xp_streak_30_d")
+  CreatedAt        DateTime @default(now()) @map("created_at")
+  UpdatedAt        DateTime @updatedAt @map("updated_at")
 
   @@map("rank_configs")
 }
@@ -284,4 +284,15 @@ model JournalEntry {
   XpEvents  XpEvent[]
 
   @@map("journal_entries")
+}
+
+// Nonces de las llamadas firmadas que llegan del host (v2): una petición repetida se rechaza.
+model RequestNonce {
+  AppKey    String   @map("app_key")
+  Nonce     String   @map("nonce")
+  ExpiresAt DateTime @map("expires_at")
+
+  @@id([AppKey, Nonce])
+  @@index([ExpiresAt])
+  @@map("request_nonces")
 }

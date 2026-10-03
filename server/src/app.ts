@@ -1,7 +1,7 @@
 import Fastify, { FastifyInstance } from 'fastify';
 import cors from '@fastify/cors';
 import rateLimit from '@fastify/rate-limit';
-import { errorHandler, eventsReceiverPlugin, registerCapabilityPolicy } from '@gradualhq/contracts/server';
+import { errorHandler, eventsReceiverPlugin, registerCapabilityPolicy } from './platform';
 import { config } from './config';
 import { eventHandlers } from './events/handlers';
 import { areaRoutes } from './modules/areas/areas.routes';
@@ -63,7 +63,7 @@ export async function buildApp(overrides: ServiceOverrides = {}): Promise<Fastif
   }
   await app.register(internalRoutes);
   await app.register(eventsReceiverPlugin, {
-    secret: config.GRADUALHQ_EVENTS_SECRET,
+    inbound: services.inbound,
     handlers: eventHandlers,
     store: services.idempotency,
     path: '/api/v1/internal/events',

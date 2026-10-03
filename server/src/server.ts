@@ -3,8 +3,10 @@ import { config } from './config';
 import { AreaSnapshotCronService } from './modules/area-snapshots/area-snapshot-cron.service';
 import { WeeklyActionService } from './modules/weekly-actions/weekly-actions.service';
 import { DatabaseInitService } from './shared/db-init';
+import { purgeExpiredNonces, services } from './shared/services';
 
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+const NONCE_PURGE_INTERVAL_MS = 60 * 60 * 1000;
 
 /** Milisegundos hasta el próximo domingo a las 00:00 UTC (si ya es domingo 00:00 exacto, dentro de una semana). */
 export function msUntilNextSundayUtc(now: Date = new Date()): number {
@@ -33,9 +35,11 @@ async function start() {
 
     scheduleWeeklyArchive(app.log);
     AreaSnapshotCronService.start();
+    setInterval(() => purgeExpiredNonces().catch((error) => app.log.error(error, 'Error al purgar nonces')), NONCE_PURGE_INTERVAL_MS).unref();
 
-    process.on('SIGTERM', () => void app.close().then(() => process.exit(0)));
-    process.on('SIGINT', () => void app.close().then(() => process.exit(0)));
+    const shutdown = () => void app.close().then(() => services().events.flush()).then(() => process.exit(0));
+    process.on('SIGTERM', shutdown);
+    process.on('SIGINT', shutdown);
 
     await app.listen({ port: config.PORT, host: '0.0.0.0' });
   } catch (error) {

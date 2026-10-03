@@ -1,4 +1,4 @@
-import type { CardActionSyncRequest, CardState } from '@gradualhq/contracts/schemas';
+import type { CardActionSyncRequest, CardState } from '../platform/contracts';
 import { prisma } from './prisma';
 import { services } from './services';
 
@@ -16,7 +16,6 @@ export async function archivedCounts(orgId: string, goalIds: string[]): Promise<
   for (const goal of cached) result.set(goal.Id, goal.ArchivedCards);
 
   const kanban = services().kanban;
-  if (!kanban) return result;
   try {
     const { stats } = await kanban.goalCardStats({ orgId, goalIds });
     for (const goal of cached) {
@@ -32,7 +31,7 @@ export async function archivedCounts(orgId: string, goalIds: string[]): Promise<
 
 export async function cardStates(orgId: string, cardIds: string[]): Promise<Map<string, CardState>> {
   const kanban = services().kanban;
-  if (!kanban || cardIds.length === 0) return new Map();
+  if (cardIds.length === 0) return new Map();
   try {
     return new Map((await kanban.cardStates({ orgId, cardIds })).cards.map((card) => [card.id, card]));
   } catch {
@@ -43,7 +42,6 @@ export async function cardStates(orgId: string, cardIds: string[]): Promise<Map<
 /** Habitu → Kanban: refleja una acción semanal en su tarjeta. Devuelve null si Kanban no está disponible. */
 export async function syncActionToCard(request: CardActionSyncRequest) {
   const kanban = services().kanban;
-  if (!kanban) return null;
   try {
     return await kanban.actionSync(request);
   } catch {

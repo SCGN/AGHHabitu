@@ -7,4 +7,4 @@ export {
   ConflictError,
   InternalServerError,
   ServiceUnavailableError,
-} from '@gradualhq/contracts/server';
+} from '../../platform';

@@ -14,7 +14,7 @@ import { xpForGoalType } from '../xp/xp-rules';
 import { services } from '../../shared/services';
 import { archivedCounts, cardStates } from '../../shared/kanban-links';
 import { requireProject } from '../../shared/projects';
-import { EVENT_TYPES, type CardState } from '@gradualhq/contracts/schemas';
+import { EVENT_TYPES, type CardState } from '../../platform/contracts';
 
 const GOAL_TYPE_LABELS: Record<string, string> = { anual: 'anual', trimestral_90d: '90 días', semanal: 'semanal' };
 

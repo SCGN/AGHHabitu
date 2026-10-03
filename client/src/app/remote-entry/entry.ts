@@ -1,5 +1,5 @@
 import type { Route } from '@angular/router';
-import type { GradualSession } from '@gradualhq/contracts/schemas';
+import type { GradualSession } from '../core/platform-contracts';
 import { HabituApi } from '../core/habitu-api';
 import { HABITU_SESSION } from '../core/session';
 import { AreaDetailComponent } from '../features/growth/area-detail.component';

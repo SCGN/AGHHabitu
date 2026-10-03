@@ -1,4 +1,4 @@
-import { NotFoundError } from '@gradualhq/contracts/server';
+import { NotFoundError } from '../platform';
 import { prisma } from './prisma';
 import { services } from './services';
 

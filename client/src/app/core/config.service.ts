@@ -1,5 +1,4 @@
 import { Injectable, signal } from '@angular/core';
-import { canonicalAppKey } from '@gradualhq/contracts/schemas';
 
 export interface AppConfig {
   /** API de GradualHQ (login, app-token). Solo se usa en modo autónomo. */
@@ -30,12 +29,12 @@ export class ConfigService {
     try {
       const response = await fetch('config.json', { cache: 'no-store' });
       if (!response.ok) return;
-      const loaded = (await response.json()) as Partial<AppConfig> & { flowbaseApiUrl?: string };
-      const hostApiUrl = loaded.gradualhqApiUrl ?? loaded.flowbaseApiUrl;
+      const loaded = (await response.json()) as Partial<AppConfig>;
+      const hostApiUrl = loaded.gradualhqApiUrl;
       this._config.set({
         gradualhqApiUrl: trim(typeof hostApiUrl === 'string' ? hostApiUrl : DEFAULTS.gradualhqApiUrl),
         apiUrl: trim(typeof loaded.apiUrl === 'string' ? loaded.apiUrl : DEFAULTS.apiUrl),
-        appKey: canonicalAppKey(loaded.appKey ?? DEFAULTS.appKey),
+        appKey: typeof loaded.appKey === 'string' ? loaded.appKey : DEFAULTS.appKey,
         googleClientId: typeof loaded.googleClientId === 'string' ? loaded.googleClientId : DEFAULTS.googleClientId,
       });
     } catch {

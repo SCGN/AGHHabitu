@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, beforeEach, describe, test } from 'node:test';
-import { EVENT_TYPES } from '@gradualhq/contracts/schemas';
-import { signPayload } from '@gradualhq/contracts/server';
-import { TEST_EVENTS_SECRET, signTestToken } from '@gradualhq/contracts/testing';
+import { EVENT_TYPES } from './platform/contracts';
+import { hostSignedHeaders, signTestToken } from './test/platform-testing';
 import { Harness, ORG, OTHER_ORG, bootstrap } from './test/harness';
 
 const PREFIX = `/api/v1/organizations/${ORG.slug}`;
@@ -180,15 +179,16 @@ describe('GradualHQ Habitu: áreas, objetivos, acciones semanales y enlace con K
     const upserts = h.kanban.state.events.filter((e) => e.type === EVENT_TYPES.goalUpserted).map((e) => e.payload['title']);
     assert.deepEqual(upserts, ['Leer 12 libros', 'Leer 15 libros']);
 
-    const sign = (payload: unknown, secret = TEST_EVENTS_SECRET) => {
+    /** Consulta reenviada por el relay del host: firmada v2 con el secreto de Habitu y appId = gradualhq. */
+    const sign = (payload: unknown, secret?: string) => {
       const body = JSON.stringify(payload);
-      const ts = String(Date.now());
-      return h.app.inject({ method: 'POST', url: '/api/v1/internal/goals/lookup', headers: { 'content-type': 'application/json', 'x-gradualhq-timestamp': ts, 'x-gradualhq-signature': signPayload(secret, ts, body) }, payload: body });
+      const url = '/api/v1/internal/goals/lookup';
+      return h.app.inject({ method: 'POST', url, headers: hostSignedHeaders(url, body, secret), payload: body });
     };
     const found = await sign({ orgId: ORG.id, goalIds: [goal.Id] });
     assert.deepEqual(found.json().goals, [{ id: goal.Id, projectId: null, title: 'Leer 15 libros', color: '#112233', status: 'activo', isDeleted: false }]);
     assert.deepEqual((await sign({ orgId: OTHER_ORG.id, goalIds: [goal.Id] })).json().goals, []);
-    assert.equal((await sign({ orgId: ORG.id, goalIds: [goal.Id] }, 'otro-secreto-distinto-1234')).statusCode, 401);
+    assert.equal((await sign({ orgId: ORG.id, goalIds: [goal.Id] }, 'otro-secreto-distinto-de-al-menos-32-caracteres')).statusCode, 401);
   });
 
   test('editar una acción vinculada a una tarjeta la refleja en Kanban (con el actor) y guarda el id de las subtareas creadas', async () => {
