@@ -1,11 +1,11 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
-import { effectiveCapabilities } from './contracts/capabilities';
 import { ForbiddenError, UnauthorizedError } from './errors';
 
 /** Capacidades del usuario autenticado en esta app, según su app-token. */
 export function capabilitiesOf(request: FastifyRequest): ReadonlySet<string> {
   if (!request.auth) throw new UnauthorizedError('Se requiere autenticación previa para comprobar capacidades');
-  return effectiveCapabilities(request.auth.aud, request.auth.role, request.auth.caps);
+  // Falla cerrado: un token sin `caps` (host anterior o claim omitido) no concede ninguna capacidad en vez de la matriz por defecto.
+  return new Set(request.auth.caps ?? []);
 }
 
 export function can(request: FastifyRequest, capability: string): boolean {

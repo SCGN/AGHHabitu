@@ -109,6 +109,7 @@ model WeeklyAction {
 model Win {
   Id             String   @id @default(uuid()) @map("id")
   OrgId          String   @map("org_id")
+  UserId         String?  @map("user_id") // dueño del logro manual; null = logro automático u heredado (visible en la organización)
   CardId         String?  @map("card_id")
   CardTitle      String   @map("card_title")
   AreaId         String?  @map("area_id")
@@ -120,6 +121,7 @@ model Win {
   Area           Area?    @relation(fields: [AreaId], references: [Id], onDelete: SetNull)
   Goal           Goal?    @relation(fields: [GoalId], references: [Id], onDelete: SetNull)
 
+  @@index([OrgId, UserId])
   @@map("wins")
 }
 
@@ -227,6 +229,7 @@ model GoalKeyResult {
 model Habit {
   Id            String         @id @default(uuid()) @map("id")
   OrgId         String         @map("org_id")
+  UserId        String?        @map("user_id") // dueño del hábito; null = heredado sin dueño (solo administradores)
   AreaId        String         @map("area_id")
   Title         String         @map("title")
   Icon          String?        @map("icon")
@@ -241,6 +244,7 @@ model Habit {
   Checkins      HabitCheckin[]
   XpEvents      XpEvent[]
 
+  @@index([OrgId, UserId])
   @@map("habits")
 }
 
@@ -273,6 +277,7 @@ model AreaSnapshot {
 model JournalEntry {
   Id        String    @id @default(uuid()) @map("id")
   OrgId     String    @map("org_id")
+  UserId    String?   @map("user_id") // dueño de la entrada; null = heredada sin dueño (solo administradores)
   AreaId    String?   @map("area_id")
   GoalId    String?   @map("goal_id")
   Content   String    @map("content")
@@ -283,6 +288,7 @@ model JournalEntry {
   Goal      Goal?     @relation(fields: [GoalId], references: [Id], onDelete: SetNull)
   XpEvents  XpEvent[]
 
+  @@index([OrgId, UserId])
   @@map("journal_entries")
 }
 

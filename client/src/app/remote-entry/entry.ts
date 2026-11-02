@@ -1,7 +1,10 @@
 import type { Route } from '@angular/router';
 import type { GradualSession } from '../core/platform-contracts';
 import { HabituApi } from '../core/habitu-api';
+import { ownerGuard } from '../core/owner';
 import { HABITU_SESSION } from '../core/session';
+import { ApiManualComponent } from '../features/settings/api-manual.component';
+import { SettingsComponent } from '../features/settings/settings.component';
 import { AreaDetailComponent } from '../features/growth/area-detail.component';
 import { AreasComponent } from '../features/growth/areas.component';
 import { GoalsComponent } from '../features/growth/goals.component';
@@ -27,6 +30,14 @@ export function habituRoutes(): Route[] {
         { path: 'journal', component: JournalComponent },
         { path: 'wins', component: WinsComponent },
         { path: 'ranking', component: RankingComponent },
+        {
+          path: 'settings',
+          canActivate: [ownerGuard],
+          children: [
+            { path: '', pathMatch: 'full', component: SettingsComponent },
+            { path: 'api-manual', component: ApiManualComponent },
+          ],
+        },
       ],
     },
   ];

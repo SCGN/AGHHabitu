@@ -102,7 +102,8 @@ describe('GradualHQ Habitu: áreas, objetivos, acciones semanales y enlace con K
     await h.seedProject(own);
     await h.seedProject(foreign, OTHER_ORG.id);
     const area = await makeArea();
-    const ok = await call(ana, 'POST', `/areas/${area.Id}/projects`, { projectId: own });
+    h.host.state.projectAccess.set(`${ana.userId}|${own}`, 'edit');
+    const ok =await call(ana, 'POST', `/areas/${area.Id}/projects`, { projectId: own });
     assert.ok([200, 201].includes(ok.statusCode), ok.body);
     assert.equal((await call(ana, 'POST', `/areas/${area.Id}/projects`, { projectId: foreign })).statusCode, 404);
   });
@@ -233,6 +234,7 @@ describe('GradualHQ Habitu: áreas, objetivos, acciones semanales y enlace con K
     const area = await makeArea();
     const projectId = randomUUID();
     await h.seedProject(projectId);
+    h.host.state.projectAccess.set(`${ana.userId}|${projectId}`, 'edit');
     await call(ana, 'POST', `/areas/${area.Id}/projects`, { projectId });
     const cardId = randomUUID();
 
@@ -267,7 +269,9 @@ describe('GradualHQ Habitu: áreas, objetivos, acciones semanales y enlace con K
     const area = await makeArea();
     const cardId = randomUUID();
     await makeAction(area.Id, { parentCardId: cardId });
-    h.kanban.state.cards.set(cardId, { id: cardId, title: 'T', projectId: randomUUID(), projectName: 'Web', isArchived: false, isCompleted: false, columnIndex: 0, columnCount: 3 });
+    const cardProject = randomUUID();
+    h.host.state.projectAccess.set(`${ana.userId}|${cardProject}`, 'view');
+    h.kanban.state.cards.set(cardId, { id: cardId, title: 'T', projectId: cardProject, projectName: 'Web', isArchived: false, isCompleted: false, columnIndex: 0, columnCount: 3 });
     const list = (await call(ana, 'GET', '/weekly-actions?weekNumber=10&year=2026')).json().data as { ProjectName: string }[];
     assert.equal(list[0].ProjectName, 'Web');
   });

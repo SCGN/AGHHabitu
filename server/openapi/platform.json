@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "GradualHQ Platform API",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "description": "Contrato HTTP entre el host GradualHQ y sus apps. Las apps no comparten código con el host: verifican tokens con el JWKS, firman sus llamadas con su secreto propio (v2) y generan sus tipos desde este documento."
   },
   "components": {
@@ -185,6 +185,40 @@
                 "edit"
               ],
               "nullable": true
+            }
+          },
+          "details": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "object",
+              "properties": {
+                "role": {
+                  "type": "string",
+                  "enum": [
+                    "admin",
+                    "member"
+                  ],
+                  "nullable": true
+                },
+                "actions": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "view",
+                      "create",
+                      "edit",
+                      "delete",
+                      "execute"
+                    ]
+                  }
+                }
+              },
+              "required": [
+                "role",
+                "actions"
+              ],
+              "additionalProperties": false
             }
           }
         },

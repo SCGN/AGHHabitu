@@ -47,7 +47,7 @@ export function createSatelliteKit(options: SatelliteKitOptions) {
   return {
     authenticate: createAuthenticate({ appKey: options.appKey, keys: options.keys, projection: options.projection }),
     requireOrg: createRequireOrg(),
-    access: createAccessClient({ host, cacheTtlMs: options.accessCacheTtlMs }),
+    access: createAccessClient({ host, cacheTtlMs: options.accessCacheTtlMs, onError: report }),
     events: createEventPublisher(host, { onError: report, ...options.events }),
     /** Llamada a otra app a través del host (lista permitida y activación de ambas en la organización). */
     relay: <T>(targetApp: string, path: string, payload: { orgId: string }) => host.relay<T>(targetApp, path, payload),

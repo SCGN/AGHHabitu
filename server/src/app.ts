@@ -4,6 +4,7 @@ import rateLimit from '@fastify/rate-limit';
 import { errorHandler, eventsReceiverPlugin, registerCapabilityPolicy } from './platform';
 import { config } from './config';
 import { eventHandlers } from './events/handlers';
+import { apiManualRoutes } from './modules/api-manual/api-manual.routes';
 import { areaRoutes } from './modules/areas/areas.routes';
 import { areaSnapshotRoutes } from './modules/area-snapshots/area-snapshots.routes';
 import { goalRoutes } from './modules/goals/goals.routes';
@@ -28,9 +29,16 @@ export async function buildApp(overrides: ServiceOverrides = {}): Promise<Fastif
 
   const app = Fastify({
     logger: config.NODE_ENV !== 'test' ? true : process.env.LOG_LEVEL ? { level: process.env.LOG_LEVEL } : false,
-    trustProxy: true,
+    trustProxy: config.TRUST_PROXY,
   });
   app.setErrorHandler(errorHandler);
+
+  // Tabla de rutas registradas: el test guarda comprueba que todas figuran en el manual de la API.
+  const registeredRoutes: { method: string; url: string }[] = [];
+  app.addHook('onRoute', (route) => {
+    for (const method of [route.method].flat()) if (method !== 'HEAD' && method !== 'OPTIONS') registeredRoutes.push({ method, url: route.url });
+  });
+  app.decorate('registeredRoutes', registeredRoutes);
 
   await app.register(cors, {
     origin: config.CORS_ORIGINS,
@@ -58,7 +66,7 @@ export async function buildApp(overrides: ServiceOverrides = {}): Promise<Fastif
   });
 
   registerCapabilityPolicy(app, { prefix: ORG_PREFIX, read: 'growth.view', rules: habituCapabilityRules });
-  for (const routes of [areaRoutes, areaSnapshotRoutes, goalRoutes, growthExportRoutes, habitRoutes, insightsRoutes, journalRoutes, projectRoutes, weeklyActionRoutes, winRoutes, xpRoutes]) {
+  for (const routes of [apiManualRoutes, areaRoutes, areaSnapshotRoutes, goalRoutes, growthExportRoutes, habitRoutes, insightsRoutes, journalRoutes, projectRoutes, weeklyActionRoutes, winRoutes, xpRoutes]) {
     await app.register(routes, { prefix: ORG_PREFIX });
   }
   await app.register(internalRoutes);

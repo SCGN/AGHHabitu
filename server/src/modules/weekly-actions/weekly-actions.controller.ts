@@ -6,34 +6,31 @@ import {
   listWeeklyActionsSchema,
   archiveWeekSchema,
 } from './weekly-actions.validation';
+import { actorOf } from '../../shared/actor';
 
 export class WeeklyActionController {
   static async list(req: FastifyRequest, reply: FastifyReply) {
-    const orgId = req.organization?.Id;
     const query = listWeeklyActionsSchema.parse(req.query);
-    const data = await WeeklyActionService.list(orgId!, query);
+    const data = await WeeklyActionService.list(actorOf(req), query);
     return reply.send({ success: true, data });
   }
 
   static async create(req: FastifyRequest, reply: FastifyReply) {
-    const orgId = req.organization?.Id;
     const input = createWeeklyActionSchema.parse(req.body);
-    const data = await WeeklyActionService.create(orgId!, input);
+    const data = await WeeklyActionService.create(actorOf(req), input);
     return reply.status(201).send({ success: true, data });
   }
 
   static async update(req: FastifyRequest, reply: FastifyReply) {
-    const orgId = req.organization?.Id;
     const { actionId } = req.params as any;
     const input = updateWeeklyActionSchema.parse(req.body);
-    const data = await WeeklyActionService.update(orgId!, req.user!.id, actionId, input);
+    const data = await WeeklyActionService.update(actorOf(req), actionId, input);
     return reply.send({ success: true, data });
   }
 
   static async delete(req: FastifyRequest, reply: FastifyReply) {
-    const orgId = req.organization?.Id;
     const { actionId } = req.params as any;
-    await WeeklyActionService.delete(orgId!, actionId);
+    await WeeklyActionService.delete(actorOf(req), actionId);
     return reply.send({ success: true });
   }
 

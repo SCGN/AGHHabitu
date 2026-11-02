@@ -1,6 +1,8 @@
 import type { CardActionSyncRequest, CardState } from '../platform/contracts';
 import { prisma } from './prisma';
 import { services } from './services';
+import type { Actor } from './actor';
+import { filterVisible, projectRef } from './resource-access';
 
 /**
  * Enlaces con las tarjetas de GradualHQ Kanban. NINGUNA función lanza: si Kanban no está instalado o no responde, Habitu
@@ -12,7 +14,7 @@ export async function archivedCounts(orgId: string, goalIds: string[]): Promise<
   const result = new Map<string, number>();
   if (goalIds.length === 0) return result;
 
-  const cached = await prisma.goal.findMany({ where: { Id: { in: goalIds } }, select: { Id: true, ArchivedCards: true } });
+  const cached = await prisma.goal.findMany({ where: { OrgId: orgId, Id: { in: goalIds } }, select: { Id: true, ArchivedCards: true } });
   for (const goal of cached) result.set(goal.Id, goal.ArchivedCards);
 
   const kanban = services().kanban;
@@ -29,14 +31,21 @@ export async function archivedCounts(orgId: string, goalIds: string[]): Promise<
   return result;
 }
 
-export async function cardStates(orgId: string, cardIds: string[]): Promise<Map<string, CardState>> {
+/**
+ * Estado de tarjetas de Kanban. Con `viewer`, quien no es administrador solo recibe las de proyectos que puede ver: los ids
+ * de tarjeta los aporta el cliente y Kanban responde sin usuario, así que el filtro se hace aquí con la ACL del host.
+ */
+export async function cardStates(orgId: string, cardIds: string[], viewer?: Actor): Promise<Map<string, CardState>> {
   const kanban = services().kanban;
   if (cardIds.length === 0) return new Map();
+  let cards: CardState[];
   try {
-    return new Map((await kanban.cardStates({ orgId, cardIds })).cards.map((card) => [card.id, card]));
+    cards = (await kanban.cardStates({ orgId, cardIds })).cards;
   } catch {
     return new Map();
   }
+  const visible = viewer ? await filterVisible(viewer, cards, (card) => (card.projectId ? [projectRef(card.projectId)] : [])) : cards;
+  return new Map(visible.map((card) => [card.id, card]));
 }
 
 /** Habitu → Kanban: refleja una acción semanal en su tarjeta. Devuelve null si Kanban no está disponible. */

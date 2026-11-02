@@ -20,6 +20,8 @@ const envSchema = z.object({
   GRADUALHQ_KEY_VERSION: z.coerce.number().int().min(1).default(1),
   CORS_ORIGINS: csv.default('http://localhost:4200,http://localhost:4203'),
   FAILOVER_APP_KEY: z.string().default('gradualhq-habitu'),
+  /** Proxies de confianza para X-Forwarded-For (lista de IP/CIDR, 'loopback', o 'true'/'false'). Por defecto solo el proxy local: un cliente directo no puede falsear su IP. */
+  TRUST_PROXY: z.string().default('loopback').transform((value) => (value === 'true' ? true : value === 'false' ? false : value.split(',').map((item) => item.trim()).filter(Boolean))),
 });
 
 const parsed = envSchema.safeParse(process.env);

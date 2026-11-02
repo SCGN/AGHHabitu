@@ -127,6 +127,29 @@ export interface Leaderboard {
   entries: { userId: string; userName: string; avatarUrl: string | null; totalXp: number }[];
 }
 
+/** Manual de la API (solo lo sirve el servidor al propietario de la organización). */
+export interface ApiManual {
+  title: string;
+  summary: string;
+  sections: { id: string; title: string; paragraphs?: string[]; steps?: string[]; table?: { headers: string[]; rows: string[][] }; code?: { label: string; language: string; content: string }[] }[];
+  endpoints: {
+    group: string;
+    method: string;
+    path: string;
+    auth: 'token' | 'firma-v2' | 'ninguna';
+    capability: string | null;
+    ownerOnly: boolean;
+    summary: string;
+    query: string[];
+    body: unknown;
+    response: unknown;
+    notes: string[];
+    curl: string;
+  }[];
+  errors: { status: number; code: string; meaning: string }[];
+  glossary: { term: string; definition: string }[];
+}
+
 export class ApiError extends Error {
   constructor(
     message: string,
@@ -211,6 +234,9 @@ export class HabituApi {
   updateWeeklyAction = (id: string, patch: Partial<{ title: string; isCompleted: boolean }>) => this.send<WeeklyAction>('PUT', `/weekly-actions/${id}`, patch);
   deleteWeeklyAction = (id: string) => this.send<unknown>('DELETE', `/weekly-actions/${id}`);
   archiveWeek = (weekNumber: number, year: number) => this.send<{ archived: number }>('POST', '/weekly-actions/archive', { weekNumber, year });
+
+  // Ajustes
+  apiManual = () => this.json<ApiManual>('/api-manual');
 
   // XP
   leaderboard = () => this.json<Leaderboard>('/xp/leaderboard');

@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import EmbeddedPostgres from 'embedded-postgres';
 import type { FastifyInstance } from 'fastify';
+import { defaultCapabilities, implicitAppRole } from '../platform/contracts';
 import { EVENT_TYPES, type CardActionSyncRequest, type CardState, type EventEnvelope } from '../platform/contracts';
 import { TEST_APP_SECRET, createFakeHost, deliverEvent, makeKeyPair, signTestToken, testJwks, type TestIdentity } from './platform-testing';
 
@@ -116,7 +117,7 @@ export async function bootstrap(): Promise<Harness> {
     kanban,
     keys,
     auth: (who) => ({
-      authorization: `Bearer ${signTestToken(keys.privateKey, 'gradualhq-habitu', { email: `${who.userId}@example.com`, orgId: ORG.id, orgSlug: ORG.slug, role: 'member', ...who })}`,
+      authorization: `Bearer ${signTestToken(keys.privateKey, 'gradualhq-habitu', { email: `${who.userId}@example.com`, orgId: ORG.id, orgSlug: ORG.slug, role: 'member', ...who, caps: who.caps ?? defaultCapabilities('gradualhq-habitu', implicitAppRole(who.role ?? 'member')) })}`,
     }),
     async seedProject(projectId, orgId = ORG.id, name = `Proyecto ${projectId}`) {
       const res = await event(EVENT_TYPES.projectUpserted, { projectId, orgId, name, slug: projectId, prefix: 'PRJ' }, orgId);

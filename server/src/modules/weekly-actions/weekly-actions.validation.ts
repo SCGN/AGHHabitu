@@ -21,8 +21,8 @@ export const updateWeeklyActionSchema = z.object({
   title: z.string().min(1).max(500).optional(),
   isCompleted: z.boolean().optional(),
   parentCardId: z.string().uuid().nullable().optional(),
-  description: z.string().nullable().optional(),
-  subtasks: z.array(subtaskSchema).optional(),
+  description: z.string().max(5000).nullable().optional(),
+  subtasks: z.array(subtaskSchema).max(200).optional(),
   position: z.number().optional(),
 });
 

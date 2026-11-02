@@ -1,4 +1,4 @@
-import { accessQueryResponseSchema, type AccessLevel } from './contracts/access';
+import { accessQueryResponseSchema, type AccessLevel, type ProjectAccessDetail } from './contracts/access';
 import { ServiceUnavailableError } from './errors';
 import type { HostClient } from './host-client';
 
@@ -6,9 +6,16 @@ export interface AccessClientOptions {
   host: HostClient;
   cacheTtlMs?: number;
   now?: () => number;
+  /** Detalle técnico de un fallo de consulta: va al log, nunca a la respuesta. */
+  onError?: (message: string, error: unknown) => void;
 }
 
 type Mode = 'resolve' | 'direct';
+interface Entry {
+  value: AccessLevel | null;
+  /** Rol y acciones del proyecto (solo `project:<id>` en modo resolve y si el host los envía). */
+  detail?: ProjectAccessDetail;
+}
 
 /**
  * Los permisos (AccessRule, equipos, membresía de proyecto) viven en el host. Las apps satélite los
@@ -19,39 +26,43 @@ export function createAccessClient(options: AccessClientOptions) {
   const client = options.host;
   const ttl = options.cacheTtlMs ?? 30_000;
   const now = options.now ?? Date.now;
-  const cache = new Map<string, { value: AccessLevel | null; expires: number }>();
+  const report = options.onError ?? ((message: string, error: unknown) => console.error(`[access] ${message}`, error));
+  const cache = new Map<string, Entry & { expires: number }>();
   const keyOf = (mode: Mode, orgId: string, userId: string, resource: string) => `${mode}|${orgId}|${userId}|${resource}`;
 
   /** Consulta por lotes: solo se envían al host los recursos que no están en caché (una única petición). */
-  async function queryMany(orgId: string, userId: string, resources: string[], mode: Mode): Promise<Record<string, AccessLevel | null>> {
-    const result: Record<string, AccessLevel | null> = {};
+  async function fetchMany(orgId: string, userId: string, resources: string[], mode: Mode): Promise<Record<string, Entry>> {
+    const result: Record<string, Entry> = {};
     const missing: string[] = [];
 
     for (const resource of new Set(resources)) {
       const hit = cache.get(keyOf(mode, orgId, userId, resource));
-      if (hit && hit.expires > now()) result[resource] = hit.value;
+      if (hit && hit.expires > now()) result[resource] = hit;
       else missing.push(resource);
     }
 
     for (let start = 0; start < missing.length; start += 100) {
       const chunk = missing.slice(start, start + 100);
-      let results: Record<string, AccessLevel | null>;
+      let response: ReturnType<typeof accessQueryResponseSchema.parse>;
       try {
         const raw = await client.post('/internal/access/query', { orgId, userId, items: chunk.map((resource) => ({ resource, mode })) });
-        results = accessQueryResponseSchema.parse(raw).results;
+        response = accessQueryResponseSchema.parse(raw);
       } catch (error) {
-        throw new ServiceUnavailableError(
-          `No se pudo consultar los permisos al host: ${error instanceof Error ? error.message : String(error)}`,
-          'ACCESS_HOST_UNAVAILABLE',
-        );
+        report('No se pudo consultar los permisos al host', error);
+        throw new ServiceUnavailableError('No se pudo consultar los permisos al host', 'ACCESS_HOST_UNAVAILABLE');
       }
       for (const resource of chunk) {
-        const value = results[resource] ?? null;
-        result[resource] = value;
-        cache.set(keyOf(mode, orgId, userId, resource), { value, expires: now() + ttl });
+        const entry: Entry = { value: response.results[resource] ?? null, detail: response.details?.[resource] };
+        result[resource] = entry;
+        cache.set(keyOf(mode, orgId, userId, resource), { ...entry, expires: now() + ttl });
       }
     }
     return result;
+  }
+
+  async function queryMany(orgId: string, userId: string, resources: string[], mode: Mode): Promise<Record<string, AccessLevel | null>> {
+    const entries = await fetchMany(orgId, userId, resources, mode);
+    return Object.fromEntries(Object.entries(entries).map(([resource, entry]) => [resource, entry.value]));
   }
 
   return {
@@ -61,6 +72,11 @@ export function createAccessClient(options: AccessClientOptions) {
       (await queryMany(orgId, userId, [resource], 'direct'))[resource] ?? null,
     resolveMany: (orgId: string, userId: string, resources: string[]) => queryMany(orgId, userId, resources, 'resolve'),
     directMany: (orgId: string, userId: string, resources: string[]) => queryMany(orgId, userId, resources, 'direct'),
+    /** Nivel y, si el host lo envía, rol y acciones del usuario en cada proyecto (`details` del contrato 1.1.0). */
+    resolveProjects: async (orgId: string, userId: string, projectIds: string[]): Promise<Record<string, { level: AccessLevel; detail?: ProjectAccessDetail }>> => {
+      const entries = await fetchMany(orgId, userId, projectIds.map((id) => `project:${id}`), 'resolve');
+      return Object.fromEntries(projectIds.map((id) => [id, { level: entries[`project:${id}`]?.value ?? 'none', detail: entries[`project:${id}`]?.detail }]));
+    },
     clear: () => cache.clear(),
   };
 }

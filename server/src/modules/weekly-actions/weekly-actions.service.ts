@@ -2,6 +2,9 @@ import { z } from 'zod';
 import { prisma } from '../../shared/database/prisma';
 import { NotFoundError } from '../../shared/errors/custom-errors';
 import { cardStates, syncActionToCard } from '../../shared/kanban-links';
+import { requireProject } from '../../shared/projects';
+import type { Actor } from '../../shared/actor';
+import { areaRef, assertProjectAction, assertVisible, filterVisible } from '../../shared/resource-access';
 import { createWeeklyActionSchema, listWeeklyActionsSchema, updateWeeklyActionSchema } from './weekly-actions.validation';
 
 type CreateInput = z.infer<typeof createWeeklyActionSchema>;
@@ -17,24 +20,33 @@ interface StoredSubtask {
 const AREA_FIELDS = { select: { Id: true, Name: true, Color: true, Icon: true } } as const;
 
 export class WeeklyActionService {
-  public static async list(orgId: string, query: ListQuery) {
-    const actions = await prisma.weeklyAction.findMany({
+  public static async list(actor: Actor, query: ListQuery) {
+    const orgId = actor.orgId;
+    const found = await prisma.weeklyAction.findMany({
       where: { OrgId: orgId, WeekNumber: query.weekNumber, Year: query.year, ArchivedAt: null, ...(query.areaId ? { AreaId: query.areaId } : {}) },
       include: { Area: AREA_FIELDS },
       orderBy: { Position: 'asc' },
     });
+    const actions = await filterVisible(actor, found, (a) => [areaRef(a.AreaId)]);
 
-    // Retrocompatibilidad: las acciones antiguas no guardaron el nombre del proyecto; se recupera de la tarjeta (Kanban).
+    // Retrocompatibilidad: las acciones antiguas no guardaron el nombre del proyecto; se recupera de la tarjeta (Kanban),
+    // solo si el usuario puede ver el proyecto de esa tarjeta.
     const missing = actions.filter((a) => a.ParentCardId && !a.ProjectName).map((a) => a.ParentCardId as string);
     if (missing.length === 0) return actions;
 
-    const cards = await cardStates(orgId, missing);
+    const cards = await cardStates(orgId, missing, actor);
     return actions.map((a) => (a.ParentCardId && !a.ProjectName ? { ...a, ProjectName: cards.get(a.ParentCardId)?.projectName ?? null } : a));
   }
 
-  public static async create(orgId: string, input: CreateInput) {
+  public static async create(actor: Actor, input: CreateInput) {
+    const orgId = actor.orgId;
     const area = await prisma.area.findFirst({ where: { Id: input.areaId, OrgId: orgId, DeletedAt: null } });
     if (!area) throw new NotFoundError('Área no encontrada');
+    await assertVisible(actor, [areaRef(area.Id)], 'Área no encontrada');
+    if (input.projectId) {
+      await requireProject(orgId, input.projectId);
+      await assertProjectAction(actor, input.projectId, 'create');
+    }
 
     const last = await prisma.weeklyAction.findFirst({
       where: { OrgId: orgId, WeekNumber: input.weekNumber, Year: input.year },
@@ -62,9 +74,13 @@ export class WeeklyActionService {
    * Actualiza una acción y, si está vinculada a una tarjeta, se lo comunica a GradualHQ Kanban (comando firmado).
    * Si Kanban no responde el cambio se conserva aquí: la acción semanal no se pierde por un fallo del otro dominio.
    */
-  public static async update(orgId: string, actorId: string, actionId: string, input: UpdateInput) {
+  public static async update(actor: Actor, actionId: string, input: UpdateInput) {
+    const orgId = actor.orgId;
+    const actorId = actor.userId;
     const action = await prisma.weeklyAction.findFirst({ where: { Id: actionId, OrgId: orgId, ArchivedAt: null } });
     if (!action) throw new NotFoundError('Acción semanal no encontrada');
+    await assertVisible(actor, [areaRef(action.AreaId)], 'Acción semanal no encontrada');
+    if (action.ProjectId) await assertProjectAction(actor, action.ProjectId, input.isCompleted !== undefined ? 'execute' : 'edit');
 
     const data: Record<string, unknown> = {};
     if (input.title !== undefined) data['Title'] = input.title;
@@ -99,9 +115,11 @@ export class WeeklyActionService {
     return prisma.weeklyAction.update({ where: { Id: actionId }, data, include: { Area: AREA_FIELDS } });
   }
 
-  public static async delete(orgId: string, actionId: string) {
-    const action = await prisma.weeklyAction.findFirst({ where: { Id: actionId, OrgId: orgId } });
+  public static async delete(actor: Actor, actionId: string) {
+    const action = await prisma.weeklyAction.findFirst({ where: { Id: actionId, OrgId: actor.orgId } });
     if (!action) throw new NotFoundError('Acción semanal no encontrada');
+    await assertVisible(actor, [areaRef(action.AreaId)], 'Acción semanal no encontrada');
+    if (action.ProjectId) await assertProjectAction(actor, action.ProjectId, 'delete');
     return prisma.weeklyAction.delete({ where: { Id: actionId } });
   }
 

@@ -96,6 +96,8 @@ export interface FakeHostState {
   rules: Map<string, AccessLevel>;
   /** userId|projectId → nivel para `project:<id>` en modo "resolve" (por defecto 'none'). */
   projectAccess: Map<string, AccessLevel>;
+  /** userId|projectId → rol y acciones que el host devuelve en `details` (contrato 1.1.0). Sin entrada no se envía `details`. */
+  projectDetails: Map<string, { role: 'admin' | 'member' | null; actions: ('view' | 'create' | 'edit' | 'delete' | 'execute')[] }>;
   /** projectId → datos que devolverá /internal/projects/lookup (si no está, devuelve project: null). */
   projects: Map<string, Record<string, unknown>>;
   /** orgId|userId → datos del usuario (solo se devuelven los miembros de la organización pedida). */
@@ -130,6 +132,7 @@ export function createFakeHost(appKey: string, secret: string = TEST_APP_SECRET)
   const state: FakeHostState = {
     rules: new Map(),
     projectAccess: new Map(),
+    projectDetails: new Map(),
     projects: new Map(),
     users: new Map(),
     teams: new Map(),
@@ -147,13 +150,18 @@ export function createFakeHost(appKey: string, secret: string = TEST_APP_SECRET)
       state.accessQueries += 1;
       const { userId, items } = body as { userId: string; items: { resource: string; mode: 'resolve' | 'direct' }[] };
       const results: Record<string, AccessLevel | null> = {};
+      const details: Record<string, unknown> = {};
       for (const { resource, mode } of items) {
         const rule = state.rules.get(`${userId}|${resource}`) ?? null;
         if (mode === 'direct') results[resource] = rule;
-        else if (resource.startsWith('project:')) results[resource] = state.projectAccess.get(`${userId}|${resource.slice(8)}`) ?? 'none';
+        else if (resource.startsWith('project:')) {
+          results[resource] = state.projectAccess.get(`${userId}|${resource.slice(8)}`) ?? 'none';
+          const detail = state.projectDetails.get(`${userId}|${resource.slice(8)}`);
+          if (detail) details[resource] = detail;
+        }
         else results[resource] = rule ?? 'edit';
       }
-      return { results };
+      return Object.keys(details).length > 0 ? { results, details } : { results };
     },
     '/internal/projects/lookup': async (body) => ({ project: state.projects.get(body['projectId'] as string) ?? null }),
     '/internal/projects/list': async (body) => ({ projects: [...state.projects.values()].filter((p) => p['orgId'] === body['orgId']) }),

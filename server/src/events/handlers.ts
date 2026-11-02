@@ -22,14 +22,18 @@ export function progressPercent(archivedCount: number, pointsTarget: number | nu
 /** Eventos que esta app consume. Los manejadores son idempotentes (la entrega es "al menos una vez"). */
 export const eventHandlers: Record<string, EventHandler> = {
   [EVENT_TYPES.projectUpserted]: async (event) => {
-    await applyProjectSnapshot(projectUpsertedSchema.parse(event.payload), event.orgId);
+    const project = projectUpsertedSchema.parse(event.payload);
+    // Un evento no puede mutar la copia de otra organización: el orgId del payload debe coincidir con el del sobre.
+    if (project.orgId && project.orgId !== event.orgId) return;
+    await applyProjectSnapshot(project, event.orgId);
   },
 
   [EVENT_TYPES.projectPurged]: async (event) => {
     const { projectId } = projectPurgedSchema.parse(event.payload);
+    // Acotado por la organización del evento. Si el manejador falla, el receptor libera el id y el host reintenta.
     await prisma.$transaction([
-      prisma.areaProject.deleteMany({ where: { ProjectId: projectId } }),
-      prisma.projectRef.deleteMany({ where: { Id: projectId } }),
+      prisma.areaProject.deleteMany({ where: { ProjectId: projectId, Area: { OrgId: event.orgId } } }),
+      prisma.projectRef.deleteMany({ where: { Id: projectId, OrgId: event.orgId } }),
     ]);
   },
 

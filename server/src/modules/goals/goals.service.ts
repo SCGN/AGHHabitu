@@ -14,7 +14,17 @@ import { xpForGoalType } from '../xp/xp-rules';
 import { services } from '../../shared/services';
 import { archivedCounts, cardStates } from '../../shared/kanban-links';
 import { requireProject } from '../../shared/projects';
-import { EVENT_TYPES, type CardState } from '../../platform/contracts';
+import { EVENT_TYPES, type CardState, type ProjectActionName } from '../../platform/contracts';
+import type { Actor } from '../../shared/actor';
+import { areaRef, assertGoalManage, assertProjectAction, assertVisible, filterVisible, goalRef, projectRef } from '../../shared/resource-access';
+import { AreaService } from '../areas/areas.service';
+
+/** Recursos de la ACL del host que condicionan ver un objetivo: su área, él mismo y su proyecto. */
+const goalResources = (goal: { Id: string; AreaId: string; ProjectId: string | null }) => [
+  areaRef(goal.AreaId),
+  goalRef(goal.Id),
+  ...(goal.ProjectId ? [projectRef(goal.ProjectId)] : []),
+];
 
 const GOAL_TYPE_LABELS: Record<string, string> = { anual: 'anual', trimestral_90d: '90 días', semanal: 'semanal' };
 
@@ -57,12 +67,18 @@ function publishGoal(orgId: string, goal: { Id: string; ProjectId: string | null
   });
 }
 
+/** Rastro en el ActivityLog del host de los cambios sobre objetivos (no bloquea la operación). */
+async function logGoalActivity(actor: Actor, goal: { Id: string; ProjectId: string | null }, action: string, changes?: Record<string, unknown>) {
+  await services().kit.activity.log({ orgId: actor.orgId, projectId: goal.ProjectId, actorId: actor.userId, entityType: 'GOAL', entityId: goal.Id, action, changes: changes ?? null });
+}
+
 export class GoalService {
   /** Adjunta PointsEarned (modo automático), XpEarned, XpTotal y el % en vivo de cada subtarea, en pocas consultas por lote. */
   private static async attachComputedFields<
     T extends { Id: string; Type: string; StartDate: Date | null; EndDate: Date | null; Subtasks: unknown }
-  >(orgId: string, goals: T[]): Promise<(T & { PointsEarned: number; XpEarned: number; XpTotal: number })[]> {
+  >(actor: Actor, goals: T[]): Promise<(T & { PointsEarned: number; XpEarned: number; XpTotal: number })[]> {
     if (goals.length === 0) return [];
+    const orgId = actor.orgId;
     const ids = goals.map((g) => g.Id);
     const subtaskCardIds = Array.from(
       new Set(goals.flatMap((g) => ((g.Subtasks as any[]) || []).map((s) => s.cardId).filter(Boolean)))
@@ -73,7 +89,7 @@ export class GoalService {
       archivedCounts(orgId, ids),
       XpService.xpEarnedForGoals(ids),
       XpService.goalTypeXpMap(orgId),
-      cardStates(orgId, subtaskCardIds),
+      cardStates(orgId, subtaskCardIds, actor),
     ]);
 
     return goals.map((g) => {
@@ -91,7 +107,21 @@ export class GoalService {
     });
   }
 
-  public static async list(orgId: string, query: ListQuery) {
+  /** Objetivo de la organización visible para el usuario y, con `manage`, gestionable por él (su área o regla explícita). */
+  private static async requireGoal(actor: Actor, id: string, manage: ProjectActionName | false = false) {
+    const goal = await prisma.goal.findFirst({ where: { Id: id, OrgId: actor.orgId, DeletedAt: null } });
+    if (!goal) throw new NotFoundError('Objetivo no encontrado');
+    await assertVisible(actor, goalResources(goal), 'Objetivo no encontrado');
+    if (manage) {
+      const area = await prisma.area.findUnique({ where: { Id: goal.AreaId } });
+      if (!area) throw new NotFoundError('Objetivo no encontrado');
+      await assertGoalManage(actor, goal, area, manage);
+    }
+    return goal;
+  }
+
+  public static async list(actor: Actor, query: ListQuery) {
+    const orgId = actor.orgId;
     const where: any = {
       OrgId: orgId,
       DeletedAt: null,
@@ -104,6 +134,11 @@ export class GoalService {
       where.Status = query.status;
     }
     if (query.priority) where.Priority = query.priority;
+
+    if (!actor.isAdmin) {
+      const candidates = await prisma.goal.findMany({ where, select: { Id: true, AreaId: true, ProjectId: true } });
+      where.Id = { in: (await filterVisible(actor, candidates, goalResources)).map((g) => g.Id) };
+    }
 
     const skip = (query.page - 1) * query.limit;
 
@@ -118,35 +153,33 @@ export class GoalService {
       prisma.goal.count({ where }),
     ]);
 
-    const goals = await this.attachComputedFields(orgId, goalsRaw);
+    const goals = await this.attachComputedFields(actor, goalsRaw);
 
     return { goals, total, page: query.page, limit: query.limit };
   }
 
-  public static async getById(orgId: string, id: string) {
+  public static async getById(actor: Actor, id: string) {
     const goal = await prisma.goal.findFirst({
-      where: { Id: id, OrgId: orgId, DeletedAt: null },
+      where: { Id: id, OrgId: actor.orgId, DeletedAt: null },
       include: goalInclude,
     });
 
     if (!goal) {
       throw new NotFoundError('Objetivo no encontrado');
     }
+    await assertVisible(actor, goalResources(goal), 'Objetivo no encontrado');
 
-    const [withComputed] = await this.attachComputedFields(orgId, [goal]);
+    const [withComputed] = await this.attachComputedFields(actor, [goal]);
     return withComputed;
   }
 
-  public static async create(orgId: string, input: CreateInput) {
-    const area = await prisma.area.findFirst({
-      where: { Id: input.areaId, OrgId: orgId, DeletedAt: null },
-    });
-    if (!area) {
-      throw new NotFoundError('Área de vida no encontrada');
-    }
+  public static async create(actor: Actor, input: CreateInput) {
+    const orgId = actor.orgId;
+    await AreaService.requireArea(actor, input.areaId, true);
 
     if (input.projectId) {
       await requireProject(orgId, input.projectId);
+      await assertProjectAction(actor, input.projectId, 'create');
     }
 
     if (input.parentId) {
@@ -156,6 +189,7 @@ export class GoalService {
       if (!parent) {
         throw new NotFoundError('Objetivo anual padre no encontrado');
       }
+      await assertVisible(actor, goalResources(parent), 'Objetivo anual padre no encontrado');
       if (parent.Type !== 'anual') {
         throw new BadRequestError('El objetivo padre debe ser de tipo anual');
       }
@@ -183,29 +217,22 @@ export class GoalService {
     });
     publishGoal(orgId, goal);
 
-    const [withComputed] = await this.attachComputedFields(orgId, [goal]);
+    const [withComputed] = await this.attachComputedFields(actor, [goal]);
     return withComputed;
   }
 
-  public static async update(orgId: string, id: string, input: UpdateInput) {
-    const goal = await prisma.goal.findFirst({
-      where: { Id: id, OrgId: orgId, DeletedAt: null },
-    });
-    if (!goal) {
-      throw new NotFoundError('Objetivo no encontrado');
+  public static async update(actor: Actor, id: string, input: UpdateInput) {
+    const orgId = actor.orgId;
+    const goal = await this.requireGoal(actor, id, 'edit');
+    await logGoalActivity(actor, goal, 'update', { fields: Object.keys(input) });
+
+    if (input.areaId && input.areaId !== goal.AreaId) {
+      await AreaService.requireArea(actor, input.areaId, true);
     }
 
-    if (input.areaId) {
-      const area = await prisma.area.findFirst({
-        where: { Id: input.areaId, OrgId: orgId, DeletedAt: null },
-      });
-      if (!area) throw new NotFoundError('Área de vida no encontrada');
-    }
-
-    if (input.projectId !== undefined) {
-      if (input.projectId) {
-        await requireProject(orgId, input.projectId);
-      }
+    if (input.projectId) {
+      await requireProject(orgId, input.projectId);
+      if (input.projectId !== goal.ProjectId) await assertProjectAction(actor, input.projectId, 'edit');
     }
 
     if (input.parentId !== undefined) {
@@ -217,6 +244,7 @@ export class GoalService {
           where: { Id: input.parentId, OrgId: orgId, DeletedAt: null },
         });
         if (!parent) throw new NotFoundError('Objetivo anual padre no encontrado');
+        await assertVisible(actor, goalResources(parent), 'Objetivo anual padre no encontrado');
         if (parent.Type !== 'anual') {
           throw new BadRequestError('El objetivo padre debe ser de tipo anual');
         }
@@ -262,7 +290,7 @@ export class GoalService {
           if (!activeArea) winAreaId = null;
         }
 
-        await WinService.create(orgId, {
+        await WinService.create(actor, {
           areaId: winAreaId,
           goalId: goal.Id,
           cardTitle: `Objetivo completado: ${input.title || goal.Title}`,
@@ -292,28 +320,23 @@ export class GoalService {
     });
     publishGoal(orgId, updated);
 
-    const [withComputed] = await this.attachComputedFields(orgId, [updated]);
+    const [withComputed] = await this.attachComputedFields(actor, [updated]);
     return withComputed;
   }
 
-  public static async delete(orgId: string, id: string) {
-    const goal = await prisma.goal.findFirst({
-      where: { Id: id, OrgId: orgId, DeletedAt: null },
-    });
-    if (!goal) {
-      throw new NotFoundError('Objetivo no encontrado');
-    }
+  public static async delete(actor: Actor, id: string) {
+    const goal = await this.requireGoal(actor, id, 'delete');
+    await logGoalActivity(actor, goal, 'delete');
 
     await prisma.goal.update({ where: { Id: id }, data: { DeletedAt: new Date() } });
     // Kanban suelta la referencia en sus tarjetas. Se entrega en segundo plano: no debe retrasar ni impedir el borrado.
-    services().events.publishInBackground(EVENT_TYPES.goalDeleted, orgId, { goalId: id });
+    services().events.publishInBackground(EVENT_TYPES.goalDeleted, actor.orgId, { goalId: id });
 
     return { success: true };
   }
 
-  public static async addKeyResult(orgId: string, goalId: string, input: CreateKeyResultInput) {
-    const goal = await prisma.goal.findFirst({ where: { Id: goalId, OrgId: orgId, DeletedAt: null } });
-    if (!goal) throw new NotFoundError('Objetivo no encontrado');
+  public static async addKeyResult(actor: Actor, goalId: string, input: CreateKeyResultInput) {
+    await this.requireGoal(actor, goalId, 'create');
 
     const maxPos = await prisma.goalKeyResult.aggregate({
       where: { GoalId: goalId },
@@ -332,9 +355,10 @@ export class GoalService {
     });
   }
 
-  public static async updateKeyResult(orgId: string, goalId: string, keyResultId: string, input: UpdateKeyResultInput) {
+  public static async updateKeyResult(actor: Actor, goalId: string, keyResultId: string, input: UpdateKeyResultInput) {
+    await this.requireGoal(actor, goalId, 'edit');
     const kr = await prisma.goalKeyResult.findFirst({
-      where: { Id: keyResultId, GoalId: goalId, Goal: { OrgId: orgId, DeletedAt: null } },
+      where: { Id: keyResultId, GoalId: goalId, Goal: { OrgId: actor.orgId, DeletedAt: null } },
     });
     if (!kr) throw new NotFoundError('Resultado clave no encontrado');
 
@@ -349,9 +373,10 @@ export class GoalService {
     return prisma.goalKeyResult.update({ where: { Id: keyResultId }, data });
   }
 
-  public static async deleteKeyResult(orgId: string, goalId: string, keyResultId: string) {
+  public static async deleteKeyResult(actor: Actor, goalId: string, keyResultId: string) {
+    await this.requireGoal(actor, goalId, 'delete');
     const kr = await prisma.goalKeyResult.findFirst({
-      where: { Id: keyResultId, GoalId: goalId, Goal: { OrgId: orgId, DeletedAt: null } },
+      where: { Id: keyResultId, GoalId: goalId, Goal: { OrgId: actor.orgId, DeletedAt: null } },
     });
     if (!kr) throw new NotFoundError('Resultado clave no encontrado');
 

@@ -52,6 +52,9 @@ const dbIdempotency: IdempotencyStore = {
     const { count } = await prisma.processedEvent.createMany({ data: [{ EventId: eventId }], skipDuplicates: true });
     return count === 1;
   },
+  async release(eventId) {
+    await prisma.processedEvent.deleteMany({ where: { EventId: eventId } });
+  },
 };
 
 /** Nonces de las llamadas firmadas del host: la clave primaria detecta las repeticiones de forma atómica. */

@@ -215,7 +215,7 @@ export class XpService {
     const { totalXp, byProjectMap, distinctProjects, lastActivityAt } = await this.computeAreaXp(areaId);
 
     const projectIds = [...byProjectMap.keys()].filter((k) => k !== '__sin_proyecto__');
-    const projectNames = await projectsByIds(projectIds);
+    const projectNames = await projectsByIds(orgId, projectIds);
 
     const byProject = [...byProjectMap.entries()]
       .map(([projectId, xp]) => ({

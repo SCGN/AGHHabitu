@@ -18,10 +18,22 @@ export const accessQueryRequestSchema = z.object({
   items: z.array(accessQueryItemSchema).min(1).max(100),
 });
 
+export const projectActionSchema = z.enum(['view', 'create', 'edit', 'delete', 'execute']);
+
+/** Rol del usuario en el proyecto (null si no es miembro) y acciones que puede ejecutar en él. */
+export const projectAccessDetailSchema = z.object({
+  role: z.enum(['admin', 'member']).nullable(),
+  actions: z.array(projectActionSchema),
+});
+
 export const accessQueryResponseSchema = z.object({
   results: z.record(accessLevelSchema.nullable()),
+  /** Solo para recursos `project:<id>` en modo "resolve". Los satélites que no lo conocen siguen usando `results`. */
+  details: z.record(projectAccessDetailSchema).optional(),
 });
 
 export type AccessLevel = z.infer<typeof accessLevelSchema>;
+export type ProjectActionName = z.infer<typeof projectActionSchema>;
+export type ProjectAccessDetail = z.infer<typeof projectAccessDetailSchema>;
 export type AccessQueryRequest = z.infer<typeof accessQueryRequestSchema>;
 export type AccessQueryResponse = z.infer<typeof accessQueryResponseSchema>;

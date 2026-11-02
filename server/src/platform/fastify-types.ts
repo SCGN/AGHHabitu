@@ -1,6 +1,10 @@
 import type { AppTokenClaims } from './contracts/auth';
 
 declare module 'fastify' {
+  interface FastifyInstance {
+    /** Rutas registradas (método y URL completa): permite comprobar que todas están documentadas. */
+    registeredRoutes: { method: string; url: string }[];
+  }
   interface FastifyRequest {
     user?: { id: string; email: string };
     auth?: AppTokenClaims;

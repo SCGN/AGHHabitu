@@ -1,6 +1,8 @@
 import { archivedCounts } from '../../shared/kanban-links';
 import { prisma } from '../../shared/database/prisma';
 import { NotFoundError } from '../../shared/errors/custom-errors';
+import type { Actor } from '../../shared/actor';
+import { areaRef, assertProjectAction, assertVisible, filterVisible } from '../../shared/resource-access';
 import { z } from 'zod';
 import { createWinSchema, updateWinSchema, listWinsSchema } from './wins.validation';
 
@@ -8,19 +10,39 @@ type CreateInput = z.infer<typeof createWinSchema>;
 type UpdateInput = z.infer<typeof updateWinSchema>;
 type ListQuery = z.infer<typeof listWinsSchema>;
 
+const AREA_FIELDS = { select: { Id: true, Name: true, Color: true, Icon: true } } as const;
+
 export class WinService {
-  public static async list(orgId: string, query: ListQuery) {
-    const where: any = { OrgId: orgId };
+  /** Un área solo puede enlazarse a un logro si es de la organización y el usuario puede verla (404 igual en ambos casos). */
+  private static async requireArea(actor: Actor, areaId: string) {
+    const area = await prisma.area.findFirst({ where: { Id: areaId, OrgId: actor.orgId, DeletedAt: null } });
+    if (!area) throw new NotFoundError('Área no encontrada');
+    await assertVisible(actor, [areaRef(area.Id)], 'Área no encontrada');
+  }
+
+  /** Logro propio; los automáticos o heredados (sin dueño) solo los modifican los administradores. */
+  private static async requireOwnWin(actor: Actor, winId: string) {
+    const win = await prisma.win.findFirst({ where: { Id: winId, OrgId: actor.orgId } });
+    const mine = win && (win.UserId === actor.userId || (win.UserId === null && actor.isAdmin));
+    if (!win || !mine) throw new NotFoundError('Win no encontrado');
+    return win;
+  }
+
+  public static async list(actor: Actor, query: ListQuery) {
+    const where: any = { OrgId: actor.orgId, OR: [{ UserId: actor.userId }, { UserId: null }] };
     if (query.areaId) where.AreaId = query.areaId;
+    if (!actor.isAdmin) {
+      const areas = await prisma.area.findMany({ where: { OrgId: actor.orgId }, select: { Id: true } });
+      const visible = await filterVisible(actor, areas, (a) => [areaRef(a.Id)]);
+      where.AND = [{ OR: [{ AreaId: null }, { AreaId: { in: visible.map((a) => a.Id) } }] }];
+    }
 
     const skip = (query.page - 1) * query.limit;
 
     const [wins, total] = await Promise.all([
       prisma.win.findMany({
         where,
-        include: {
-          Area: { select: { Id: true, Name: true, Color: true, Icon: true } },
-        },
+        include: { Area: AREA_FIELDS },
         orderBy: { CompletedAt: 'desc' },
         skip,
         take: query.limit,
@@ -31,15 +53,19 @@ export class WinService {
     return { wins, total, page: query.page, limit: query.limit };
   }
 
-  public static async create(orgId: string, input: CreateInput) {
-    if (input.areaId) {
-      const area = await prisma.area.findFirst({ where: { Id: input.areaId, OrgId: orgId, DeletedAt: null } });
-      if (!area) throw new NotFoundError('Área no encontrada');
+  public static async create(actor: Actor, input: CreateInput) {
+    if (input.areaId) await this.requireArea(actor, input.areaId);
+    if (input.goalId) {
+      const goal = await prisma.goal.findFirst({ where: { Id: input.goalId, OrgId: actor.orgId, DeletedAt: null } });
+      if (!goal) throw new NotFoundError('Objetivo no encontrado');
+      await assertVisible(actor, [areaRef(goal.AreaId)], 'Objetivo no encontrado');
+      if (goal.ProjectId) await assertProjectAction(actor, goal.ProjectId, 'create');
     }
 
     return prisma.win.create({
       data: {
-        OrgId: orgId,
+        OrgId: actor.orgId,
+        UserId: actor.userId,
         CardId: input.cardId,
         CardTitle: input.cardTitle,
         AreaId: input.areaId,
@@ -47,9 +73,7 @@ export class WinService {
         ReflectionNote: input.reflectionNote,
         CompletedAt: input.completedAt ? new Date(input.completedAt) : new Date(),
       },
-      include: {
-        Area: { select: { Id: true, Name: true, Color: true, Icon: true } },
-      },
+      include: { Area: AREA_FIELDS },
     });
   }
 
@@ -68,9 +92,9 @@ export class WinService {
     });
   }
 
-  public static async update(orgId: string, winId: string, input: UpdateInput) {
-    const win = await prisma.win.findFirst({ where: { Id: winId, OrgId: orgId } });
-    if (!win) throw new NotFoundError('Win no encontrado');
+  public static async update(actor: Actor, winId: string, input: UpdateInput) {
+    await this.requireOwnWin(actor, winId);
+    if (input.areaId) await this.requireArea(actor, input.areaId);
 
     const data: any = {};
     if (input.reflectionNote !== undefined) data.ReflectionNote = input.reflectionNote;
@@ -79,13 +103,17 @@ export class WinService {
     return prisma.win.update({
       where: { Id: winId },
       data,
-      include: { Area: { select: { Id: true, Name: true, Color: true, Icon: true } } },
+      include: { Area: AREA_FIELDS },
     });
   }
 
-  public static async delete(orgId: string, winId: string) {
-    const win = await prisma.win.findFirst({ where: { Id: winId, OrgId: orgId } });
-    if (!win) throw new NotFoundError('Win no encontrado');
+  public static async delete(actor: Actor, winId: string) {
+    const orgId = actor.orgId;
+    const win = await this.requireOwnWin(actor, winId);
+    if (win.GoalId) {
+      const linked = await prisma.goal.findFirst({ where: { Id: win.GoalId, OrgId: orgId }, select: { ProjectId: true } });
+      if (linked?.ProjectId) await assertProjectAction(actor, linked.ProjectId, 'delete');
+    }
 
     if (!win.GoalId) {
       return prisma.win.delete({ where: { Id: winId } });

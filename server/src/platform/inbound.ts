@@ -12,6 +12,8 @@ export interface NonceStore {
 export interface IdempotencyStore {
   /** Devuelve true si el id era nuevo y ha quedado registrado. */
   claim(eventId: string): Promise<boolean>;
+  /** Libera un id reclamado cuyo manejador falló, para que el reintento del emisor se procese. */
+  release(eventId: string): Promise<void>;
 }
 
 export interface InboundOptions {
@@ -83,19 +85,28 @@ export interface EventsReceiverOptions {
   handlers: Record<string, EventHandler>;
   store: IdempotencyStore;
   path: string;
+  /** Tope del cuerpo (bytes) que se lee antes de poder verificar la firma. Los eventos son pequeños. */
+  bodyLimit?: number;
 }
+
+const DEFAULT_EVENT_BODY_LIMIT = 1024 * 1024;
 
 /** Entrada del bus del host: verifica la firma, ignora tipos sin manejador y procesa cada evento una sola vez. */
 export const eventsReceiverPlugin: FastifyPluginAsync<EventsReceiverOptions> = async (fastify, options) => {
   fastify.addContentTypeParser('application/json', { parseAs: 'string' }, (_req, body, done) => done(null, body));
-  fastify.post(options.path, async (request, reply) => {
+  fastify.post(options.path, { bodyLimit: options.bodyLimit ?? DEFAULT_EVENT_BODY_LIMIT }, async (request, reply) => {
     const raw = rawBody(request);
     await verifyFromHost(request, raw, options.inbound);
     const envelope = eventEnvelopeSchema.parse(parseJson(raw));
     const handler = options.handlers[envelope.type];
     if (!handler) return reply.status(202).send({ status: 'ignored' });
     if (!(await options.store.claim(envelope.id))) return reply.status(200).send({ status: 'duplicate' });
-    await handler(envelope);
+    try {
+      await handler(envelope);
+    } catch (error) {
+      await options.store.release(envelope.id);
+      throw error;
+    }
     return reply.status(200).send({ status: 'processed' });
   });
 };

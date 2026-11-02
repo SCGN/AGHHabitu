@@ -46,8 +46,8 @@ export async function requireProject(orgId: string, projectId: string) {
   return ref;
 }
 
-export async function projectsByIds(ids: string[]) {
+export async function projectsByIds(orgId: string, ids: string[]) {
   if (ids.length === 0) return new Map<string, { Id: string; Name: string; Color: string | null; Icon: string | null; Slug: string; IsArchived: boolean }>();
-  const rows = await prisma.projectRef.findMany({ where: { Id: { in: ids }, DeletedAt: null } });
+  const rows = await prisma.projectRef.findMany({ where: { Id: { in: ids }, OrgId: orgId, DeletedAt: null } });
   return new Map(rows.map((r) => [r.Id, r]));
 }

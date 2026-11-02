@@ -1,11 +1,14 @@
 import { FastifyRequest, FastifyReply } from 'fastify';
 import { AreaSnapshotService } from './area-snapshots.service';
+import { AreaService } from '../areas/areas.service';
+import { actorOf } from '../../shared/actor';
 
 export class AreaSnapshotController {
   static async list(req: FastifyRequest, reply: FastifyReply) {
-    const orgId = req.organization?.Id;
+    const actor = actorOf(req);
     const { areaId } = req.params as any;
-    const data = await AreaSnapshotService.list(orgId!, areaId);
+    await AreaService.requireArea(actor, areaId);
+    const data = await AreaSnapshotService.list(actor.orgId, areaId);
     return reply.send({ success: true, data });
   }
 

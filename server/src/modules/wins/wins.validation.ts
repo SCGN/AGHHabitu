@@ -5,12 +5,12 @@ export const createWinSchema = z.object({
   cardTitle: z.string().min(1).max(500),
   areaId: z.string().uuid().nullable().optional(),
   goalId: z.string().uuid().nullable().optional(),
-  reflectionNote: z.string().nullable().optional(),
+  reflectionNote: z.string().max(5000).nullable().optional(),
   completedAt: z.string().datetime().nullable().optional(),
 });
 
 export const updateWinSchema = z.object({
-  reflectionNote: z.string().nullable().optional(),
+  reflectionNote: z.string().max(5000).nullable().optional(),
   areaId: z.string().uuid().nullable().optional(),
 });
 
