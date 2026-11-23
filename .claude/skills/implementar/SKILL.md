@@ -19,9 +19,10 @@ Lee una sola vez `.agents/rules/token-protocol.md` y `.agents/rules/project-rule
 3. Escribe codigo legible: funciones pequenas, responsabilidad unica, nombres descriptivos, sin comentarios obvios.
 4. Agrupa las ediciones relacionadas de un mismo archivo en una sola operacion.
 5. Anade o actualiza los tests del cambio. Todo bug corregido lleva un test que lo reproduce.
-6. Ejecuta build + lint + tests y corrige hasta dejarlo en verde. No cierres el encargo con nada en rojo.
-7. Actualiza la fase del plan a "hecho" y deja constancia breve en `/audit` o `/plans` si el cambio es estructural.
-8. Todo en castellano.
+6. Herramientas opcionales (usa solo las que la iteracion necesite; ninguna si no aplican): `db-guard` si toca BD; `code-guard` si escribe codigo de produccion (modo ligero en cambios pequenos); subagentes `postgres-guardian` / `code-guardian` si la iteracion es grande (Claude Code y Antigravity); `diseno-ui-tecnico` si crea o redisena pantallas. Cada guardia valora por si misma si aplica y responde "no aplica" al instante. Si hay BLOQUEA pendiente, la iteracion no se cierra.
+7. Ejecuta build + lint + tests y corrige hasta dejarlo en verde. No cierres el encargo con nada en rojo.
+8. Actualiza la fase del plan a "hecho" y deja constancia breve en `/audit` o `/plans` si el cambio es estructural.
+9. Todo en castellano.
 
 ## Operaciones sobre archivos
 - **Crear**: dentro de la estructura acordada. Si implica carpeta nueva, declaralo en la linea final.

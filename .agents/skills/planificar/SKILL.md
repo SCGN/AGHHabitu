@@ -20,7 +20,8 @@ Lee una sola vez `.agents/rules/token-protocol.md` y `.agents/rules/project-rule
 4. Divide en fases secuenciales e independientes; cada fase debe dejar el repo compilando y en verde.
 5. Por fase: archivos a crear / modificar / eliminar, cambio concreto, tests que la cubren y criterio de aceptacion.
 6. Identifica el impacto colateral (consumidores del codigo tocado, contratos publicos, migraciones de datos) mediante grep de los simbolos afectados.
-7. Escribe `plans/<fecha>-<slug>.md`.
+7. Marca cada fase con `[DB]`, `[WEB]`, `[DESKTOP]`, `[ARQ]` o `[PRIV]` segun toque base de datos, interfaz web, escritorio, arquitectura/contrato o datos personales (activan `db-guard`/`code-guard` en `implementar`) y anota si requiere ADR.
+8. Escribe `plans/<fecha>-<slug>.md`.
 
 ## Estructura del plan
 - Objetivo (una frase verificable)
