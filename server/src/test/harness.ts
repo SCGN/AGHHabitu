@@ -62,6 +62,10 @@ function createFakeKanban(host: ReturnType<typeof createFakeHost>) {
 }
 
 export interface Harness {
+  /** Correos que la identidad propia habría enviado. */
+  mailer: { sent: { to: string; subject: string; text: string }[] };
+  /** Cuentas de Google simuladas: código OAuth → perfil. Un código desconocido es inválido. */
+  googleProfiles: Map<string, { subject: string; email: string; emailVerified: boolean; name?: string }>;
   app: FastifyInstance;
   prisma: typeof import('../shared/prisma.js').prisma;
   host: ReturnType<typeof createFakeHost>;
@@ -78,14 +82,14 @@ export interface Harness {
 export async function bootstrap(): Promise<Harness> {
   const keys = makeKeyPair();
   const port = await freePort();
-  const databaseDir = mkdtempSync(path.join(tmpdir(), 'gradualhq-habitu-pg-'));
+  const databaseDir = mkdtempSync(path.join(tmpdir(), 'agh-habitu-pg-'));
   const pg = new EmbeddedPostgres({ databaseDir, user: 'postgres', password: 'test', port, persistent: false,
     initdbFlags: ['--encoding=UTF8', '--locale=C'], onLog: () => undefined, onError: () => undefined });
   await pg.initialise();
   await pg.start();
-  await pg.createDatabase('gradualhq_habitu_test');
+  await pg.createDatabase('agh_habitu_test');
 
-  const client = pg.getPgClient('gradualhq_habitu_test');
+  const client = pg.getPgClient('agh_habitu_test');
   await client.connect();
   const migrationsDir = path.join(__dirname, '../../prisma/migrations');
   for (const dir of readdirSync(migrationsDir).filter((d) => /^\d/.test(d)).sort()) {
@@ -96,7 +100,7 @@ export async function bootstrap(): Promise<Harness> {
   Object.assign(process.env, {
     NODE_ENV: 'test',
     FAILOVER_APP_KEY: 'gradualhq-habitu',
-    DATABASE_URL: `postgresql://postgres:test@127.0.0.1:${port}/gradualhq_habitu_test?schema=public`,
+    DATABASE_URL: `postgresql://postgres:test@127.0.0.1:${port}/agh_habitu_test?schema=public`,
     GRADUALHQ_APP_SECRET: TEST_APP_SECRET,
     HOST_BASE_URL: 'http://host.test',
   });
@@ -105,7 +109,21 @@ export async function bootstrap(): Promise<Harness> {
   const kanban = createFakeKanban(host);
   const { buildApp } = await import('../app.js');
   const { prisma } = await import('../shared/prisma.js');
-  const app = await buildApp({ hostFetch: host.fetchImpl, jwks: testJwks(keys.publicKey) });
+  const { createMemoryMailer } = await import('../modules/iam/mailer.js');
+  const mailer = createMemoryMailer();
+  const googleProfiles: Harness['googleProfiles'] = new Map();
+  const app = await buildApp({
+    hostFetch: host.fetchImpl,
+    jwks: testJwks(keys.publicKey),
+    mailer,
+    googleVerifier: {
+      verifyCode: async (code) => {
+        const profile = googleProfiles.get(code);
+        if (!profile) throw Object.assign(new Error('Código de Google inválido'), { code: 'GOOGLE_INVALID', statusCode: 401 });
+        return profile;
+      },
+    },
+  });
   await app.ready();
 
   const event: Harness['event'] = (type, payload, orgId = ORG.id, id) => deliverEvent(app, { type, orgId, payload, id });
@@ -114,6 +132,8 @@ export async function bootstrap(): Promise<Harness> {
     app,
     prisma,
     host,
+    mailer,
+    googleProfiles,
     kanban,
     keys,
     auth: (who) => ({

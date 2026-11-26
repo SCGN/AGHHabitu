@@ -12,3 +12,4 @@ export * from './host-client';
 export * from './access-client';
 export * from './inbound';
 export * from './satellite-kit';
+export * from './standalone-kit';

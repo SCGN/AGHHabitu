@@ -19,14 +19,14 @@ async function levelsOf(actor: Actor, resources: string[]): Promise<Record<strin
 
 /** Filas visibles: todos los recursos que `resourcesOf` devuelve para la fila deben tener un nivel distinto de `none`. */
 export async function filterVisible<T>(actor: Actor, rows: T[], resourcesOf: (row: T) => string[]): Promise<T[]> {
-  if (actor.isAdmin || rows.length === 0) return rows;
+  if (actor.isAdmin || actor.local || rows.length === 0) return rows;
   const levels = await levelsOf(actor, rows.flatMap(resourcesOf));
   return rows.filter((row) => resourcesOf(row).every((r) => (levels[r] ?? 'none') !== 'none'));
 }
 
 /** 404 (igual que "no existe") si el usuario no puede ver alguno de los recursos. */
 export async function assertVisible(actor: Actor, resources: string[], message: string): Promise<void> {
-  if (actor.isAdmin) return;
+  if (actor.isAdmin || actor.local) return;
   const levels = await levelsOf(actor, resources);
   if (resources.some((r) => (levels[r] ?? 'none') === 'none')) throw new NotFoundError(message);
 }
@@ -45,6 +45,10 @@ interface ProjectPermission {
 async function projectPermissions(actor: Actor, projectIds: string[]): Promise<Map<string, ProjectPermission>> {
   const unique = [...new Set(projectIds)];
   if (actor.isAdmin) return new Map(unique.map((id) => [id, { level: 'edit', isProjectAdmin: true, allows: () => true }]));
+  if (actor.local) {
+    const level: AccessLevel = actor.role === 'viewer' ? 'view' : 'edit';
+    return new Map(unique.map((id) => [id, { level, isProjectAdmin: false, allows: (action: ProjectActionName) => (action === 'view' ? true : level === 'edit') }]));
+  }
   const resolved = await services().kit.access.resolveProjects(actor.orgId, actor.userId, unique);
   return new Map(
     unique.map((id) => {

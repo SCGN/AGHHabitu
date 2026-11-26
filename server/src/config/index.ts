@@ -12,7 +12,7 @@ const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
   DATABASE_URL: z.string().url(),
   /** Raíz del host (sin /api/v1): de ahí cuelgan /internal y /.well-known/jwks.json. */
-  HOST_BASE_URL: z.string().url().default('http://localhost:3000'),
+  HOST_BASE_URL: optionalUrl,
   /** Claves públicas del host para verificar tokens. Por defecto, el JWKS de HOST_BASE_URL. */
   HOST_JWKS_URL: optionalUrl,
   /** Secreto propio de esta app (firma v2). Lo deriva el host: `npm run app-secret -- gradualhq-habitu`. */
@@ -22,6 +22,40 @@ const envSchema = z.object({
   FAILOVER_APP_KEY: z.string().default('gradualhq-habitu'),
   /** Proxies de confianza para X-Forwarded-For (lista de IP/CIDR, 'loopback', o 'true'/'false'). Por defecto solo el proxy local: un cliente directo no puede falsear su IP. */
   TRUST_PROXY: z.string().default('loopback').transform((value) => (value === 'true' ? true : value === 'false' ? false : value.split(',').map((item) => item.trim()).filter(Boolean))),
+  /** Identidad propia (ADR 0002). Clave privada PEM (PKCS#8) del emisor de tokens; sin ella se genera una efímera, solo válida en desarrollo. */
+  IAM_JWT_PRIVATE_KEY: z.string().optional().or(z.literal('').transform(() => undefined)),
+  IAM_ISSUER: z.string().min(1).default('aghhabitu-iam'),
+  /** URL pública del cliente web: los enlaces de los correos cuelgan de ella. */
+  IAM_APP_URL: z.string().url().default('http://localhost:4203'),
+  /** Correo del Owner raíz: quien se registre con él recibe el rol. */
+  IAM_OWNER_EMAIL: z.string().email().optional().or(z.literal('').transform(() => undefined)),
+  /** Comprueba las contraseñas nuevas contra filtraciones conocidas (HIBP, k-anonimato). Se desactiva en tests. */
+  IAM_PWNED_CHECK: z.enum(['true', 'false']).default('true').transform((v) => v === 'true'),
+  /** Correo saliente. Sin SMTP_HOST los correos solo se registran en consola (desarrollo). */
+  SMTP_HOST: z.string().optional().or(z.literal('').transform(() => undefined)),
+  SMTP_PORT: z.coerce.number().int().default(587),
+  SMTP_SECURE: z.enum(['true', 'false']).default('false').transform((v) => v === 'true'),
+  SMTP_USER: z.string().optional().or(z.literal('').transform(() => undefined)),
+  SMTP_PASSWORD: z.string().optional().or(z.literal('').transform(() => undefined)),
+  SMTP_FROM: z.string().default('AGHHabitu <no-reply@localhost>'),
+  /** Remitente alternativo: dirección y nombre por separado (tienen prioridad sobre SMTP_FROM). */
+  EMAIL_FROM: z.string().optional().or(z.literal('').transform(() => undefined)),
+  EMAIL_FROM_NAME: z.string().optional().or(z.literal('').transform(() => undefined)),
+  /** Contraseña SMTP en Infisical (Machine Identity). Se usa si SMTP_PASSWORD está vacío. */
+  INFISICAL_API_URL_GOOGLE: z.string().optional().or(z.literal('').transform(() => undefined)),
+  INFISICAL_CLIENT_ID_GOOGLE: z.string().optional().or(z.literal('').transform(() => undefined)),
+  INFISICAL_CLIENT_SECRET_GOOGLE: z.string().optional().or(z.literal('').transform(() => undefined)),
+  INFISICAL_PROJECT_ID_GOOGLE: z.string().optional().or(z.literal('').transform(() => undefined)),
+  INFISICAL_ENVIRONMENT_GOOGLE: z.string().optional().or(z.literal('').transform(() => undefined)),
+  INFISICAL_SECRET_PATH_GOOGLE: z.string().optional().or(z.literal('').transform(() => undefined)),
+  /** Nombre del secreto de Infisical que guarda la contraseña de aplicación de Gmail. */
+  INFISICAL_SECRET_SMTP_PASSWORD_GOOGLE: z.string().optional().or(z.literal('').transform(() => undefined)),
+  /** Login con Google (OAuth, código con popup). Sin GOOGLE_CLIENT_ID el botón avisa de que no está configurado. */
+  GOOGLE_CLIENT_ID: z.string().optional().or(z.literal('').transform(() => undefined)),
+  GOOGLE_CLIENT_SECRET: z.string().optional().or(z.literal('').transform(() => undefined)),
+  /** Nombre del secreto de Infisical con el secreto del cliente OAuth (mismo proyecto que la contraseña SMTP). */
+  INFISICAL_SECRET_GOOGLE_CLIENT_SECRET: z.string().optional().or(z.literal('').transform(() => undefined)),
+  IAM_IP_PEPPER: z.string().min(8).optional().or(z.literal('').transform(() => undefined)),
 });
 
 const parsed = envSchema.safeParse(process.env);
@@ -33,4 +67,4 @@ if (!parsed.success) {
 
 export const config = parsed.data;
 export const APP_KEY = 'gradualhq-habitu';
-export const HOST_JWKS_URL = config.HOST_JWKS_URL ?? new URL('.well-known/jwks.json', config.HOST_BASE_URL.replace(/\/?$/, '/')).toString();
+export const HOST_JWKS_URL = config.HOST_JWKS_URL ?? (config.HOST_BASE_URL ? new URL('.well-known/jwks.json', config.HOST_BASE_URL.replace(/\/?$/, '/')).toString() : undefined);

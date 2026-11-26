@@ -1,5 +1,6 @@
 import type { FastifyRequest } from 'fastify';
-import { createRemoteJWKSet, errors as joseErrors, jwtVerify, type JWTVerifyGetKey } from 'jose';
+import { z } from 'zod';
+import { createRemoteJWKSet, decodeJwt, errors as joseErrors, jwtVerify, type JWTVerifyGetKey } from 'jose';
 import { APP_TOKEN_ISSUER, appTokenClaimsSchema, type AppTokenClaims } from './contracts/auth';
 import { ForbiddenError, UnauthorizedError } from './errors';
 
@@ -42,23 +43,36 @@ function verificationError(error: unknown): UnauthorizedError {
   return new UnauthorizedError('Token JWT inválido o malformado', 'TOKEN_INVALID');
 }
 
+/** Mismas claims con un emisor propio (identidad de esta aplicación): el contrato con el host no cambia. */
+const anyIssuerClaimsSchema = appTokenClaimsSchema.extend({ iss: z.string().min(1) });
+
 /** Verifica firma (solo RS256), emisor y audiencia con las claves públicas del host, sin consultar ninguna base de datos. */
-export async function verifyAppToken(token: string, keys: JWTVerifyGetKey, appKey: string): Promise<AppTokenClaims> {
+export async function verifyAppToken(token: string, keys: JWTVerifyGetKey, appKey: string, issuer: string = APP_TOKEN_ISSUER): Promise<AppTokenClaims> {
   let payload: unknown;
   try {
-    ({ payload } = await jwtVerify(token, keys, { algorithms: ['RS256'], issuer: APP_TOKEN_ISSUER, audience: appKey }));
+    ({ payload } = await jwtVerify(token, keys, { algorithms: ['RS256'], issuer, audience: appKey }));
   } catch (error) {
     throw verificationError(error);
   }
-  const parsed = appTokenClaimsSchema.safeParse(payload);
+  const parsed = (issuer === APP_TOKEN_ISSUER ? appTokenClaimsSchema : anyIssuerClaimsSchema).safeParse(payload);
   if (!parsed.success) throw new UnauthorizedError('Token JWT con claims incompletos', 'TOKEN_INVALID');
-  return parsed.data;
+  return parsed.data as AppTokenClaims;
 }
 
 export interface AuthenticateOptions {
   appKey: string;
   keys: JWTVerifyGetKey;
   projection?: AppUserProjection;
+}
+
+/** Emisor declarado por el token, sin verificarlo: solo sirve para elegir con qué claves se verifica después. */
+export function claimedIssuer(token: string): string | undefined {
+  try {
+    const { iss } = decodeJwt(token);
+    return typeof iss === 'string' && iss ? iss : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 export function bearerToken(request: FastifyRequest): string | undefined {

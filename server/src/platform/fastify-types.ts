@@ -8,6 +8,8 @@ declare module 'fastify' {
   interface FastifyRequest {
     user?: { id: string; email: string };
     auth?: AppTokenClaims;
+    /** El token lo emitió la identidad propia de esta aplicación (no el host): el acceso lo decide el rol de la cuenta. */
+    local?: boolean;
     organization?: { Id: string; Slug: string };
     membership?: { OrgId: string; UserId: string; Role: string };
   }

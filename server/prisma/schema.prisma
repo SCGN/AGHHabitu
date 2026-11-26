@@ -302,3 +302,304 @@ model RequestNonce {
   @@index([ExpiresAt])
   @@map("request_nonces")
 }
+
+// Identidad propia (ADR 0002): sin AppId, una sola aplicación por instalación.
+model IamAvatarCategory {
+  Id       String  @id @default(dbgenerated("gen_random_uuid()")) @map("id") @db.Uuid
+  Kind     String  @map("kind") @db.VarChar(6)
+  Slug     String  @map("slug") @db.VarChar(40)
+  NameI18n Json    @map("name_i18n")
+  Sort     Int     @default(0) @map("sort")
+  Enabled  Boolean @default(true) @map("enabled")
+
+  Assets IamAvatarAsset[]
+
+  @@unique([Kind, Slug], map: "iam_avatar_categories_kind_slug_key")
+  @@map("iam_avatar_categories")
+}
+
+model IamAvatarAsset {
+  Id                  String    @id @default(dbgenerated("gen_random_uuid()")) @map("id") @db.Uuid
+  Kind                String    @map("kind") @db.VarChar(6)
+  CategoryId          String    @map("category_id") @db.Uuid
+  Slug                String    @map("slug") @db.VarChar(60)
+  NameI18n            Json      @map("name_i18n")
+  StorageFileId       String    @unique(map: "iam_avatar_assets_storage_file_id_key") @map("storage_file_id") @db.Uuid
+  StoragePath         String    @map("storage_path") @db.VarChar(300)
+  Mime                String    @map("mime") @db.VarChar(60)
+  Sha256              String    @map("sha256") @db.Char(64)
+  Bytes               Int       @map("bytes")
+  Width               Int?      @map("width")
+  Height              Int?      @map("height")
+  License             String    @map("license") @db.VarChar(60)
+  Author              String?   @map("author") @db.VarChar(200)
+  SourceUrl           String?   @map("source_url") @db.VarChar(500)
+  AttributionRequired Boolean   @default(false) @map("attribution_required")
+  RetrievedAt         DateTime? @map("retrieved_at") @db.Date
+  Sort                Int       @default(0) @map("sort")
+  Enabled             Boolean   @default(true) @map("enabled")
+  CreatedAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  Category IamAvatarCategory @relation(fields: [CategoryId], references: [Id], onDelete: Cascade)
+  Users    IamUser[]
+
+  @@unique([CategoryId, Slug], map: "iam_avatar_assets_category_slug_key")
+  @@map("iam_avatar_assets")
+}
+
+model IamUser {
+  Id              String    @id @default(dbgenerated("gen_random_uuid()")) @map("id") @db.Uuid
+  Email           String    @map("email") @db.VarChar(254)
+  EmailNormalized String    @unique(map: "iam_users_email_normalized_key") @map("email_normalized") @db.VarChar(254)
+  PasswordHash    String?   @map("password_hash")
+  DisplayName     String    @default("") @map("display_name") @db.VarChar(100)
+  IsOwner         Boolean   @default(false) @map("is_owner")
+  Status          String    @default("active") @map("status") @db.VarChar(20)
+  EmailVerifiedAt DateTime? @map("email_verified_at") @db.Timestamptz(6)
+  TermsAcceptedAt DateTime? @map("terms_accepted_at") @db.Timestamptz(6)
+  TermsVersion    String?   @map("terms_version") @db.VarChar(20)
+  LastLoginAt     DateTime? @map("last_login_at") @db.Timestamptz(6)
+  TrialKey        String?   @map("trial_key") @db.VarChar(254)
+  AvatarAssetId   String?   @map("avatar_asset_id") @db.Uuid
+  CreatedAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  UpdatedAt       DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+  DeletedAt       DateTime? @map("deleted_at") @db.Timestamptz(6)
+
+  Avatar             IamAvatarAsset?        @relation(fields: [AvatarAssetId], references: [Id], onDelete: SetNull)
+  AccountsCreated    IamAccount[]
+  Memberships        IamAccountMember[]     @relation("MemberUser")
+  InvitedMembers     IamAccountMember[]     @relation("MemberInviter")
+  Identities         IamUserIdentity[]
+  Sessions           IamSession[]
+  Tokens             IamToken[]
+  AccountInvitations IamAccountInvitation[]
+  OwnerInvitations   IamOwnerInvitation[]
+  Preferences        IamUserPreference?
+  SettingsUpdated    IamSetting[]
+  Mfa                IamUserMfa?
+  MfaRecoveryCodes   IamMfaRecoveryCode[]
+
+  @@index([TrialKey], map: "iam_users_trial_key_idx")
+  @@map("iam_users")
+}
+
+model IamAccount {
+  Id                  String    @id @default(dbgenerated("gen_random_uuid()")) @map("id") @db.Uuid
+  Name                String    @map("name") @db.VarChar(120)
+  Status              String    @default("active") @map("status") @db.VarChar(20)
+  CreatedBy           String    @map("created_by") @db.Uuid
+  TrialEndsAt         DateTime? @map("trial_ends_at") @db.Timestamptz(6)
+  DeletionScheduledAt DateTime? @map("deletion_scheduled_at") @db.Timestamptz(6)
+  Protected           Boolean   @default(false) @map("protected")
+  LastActivityAt      DateTime? @map("last_activity_at") @db.Timestamptz(6)
+  TrashedAt           DateTime? @map("trashed_at") @db.Timestamptz(6)
+  TrashReason         String?   @map("trash_reason") @db.VarChar(20)
+  CreatedAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  UpdatedAt           DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  Creator     IamUser                @relation(fields: [CreatedBy], references: [Id])
+  Members     IamAccountMember[]
+  Invitations IamAccountInvitation[]
+  Notices     IamAccountNotice[]
+  Sessions    IamSession[]
+
+  @@index([CreatedBy], map: "iam_accounts_created_by_idx")
+  @@map("iam_accounts")
+}
+
+model IamAccountMember {
+  AccountId String    @map("account_id") @db.Uuid
+  UserId    String    @map("user_id") @db.Uuid
+  Role      String    @map("role") @db.VarChar(10)
+  IsPrimary Boolean   @default(false) @map("is_primary")
+  InvitedBy String?   @map("invited_by") @db.Uuid
+  JoinedAt  DateTime  @default(now()) @map("joined_at") @db.Timestamptz(6)
+  RemovedAt DateTime? @map("removed_at") @db.Timestamptz(6)
+
+  Account IamAccount @relation(fields: [AccountId], references: [Id], onDelete: Cascade)
+  User    IamUser    @relation("MemberUser", fields: [UserId], references: [Id], onDelete: Cascade)
+  Inviter IamUser?   @relation("MemberInviter", fields: [InvitedBy], references: [Id], onDelete: SetNull)
+
+  @@id([AccountId, UserId])
+  @@index([UserId], map: "iam_account_members_user_idx")
+  @@map("iam_account_members")
+}
+
+model IamUserIdentity {
+  Id              String   @id @default(dbgenerated("gen_random_uuid()")) @map("id") @db.Uuid
+  UserId          String   @map("user_id") @db.Uuid
+  Provider        String   @map("provider") @db.VarChar(20)
+  ProviderSubject String   @map("provider_subject") @db.VarChar(255)
+  EmailAtLink     String   @map("email_at_link") @db.VarChar(254)
+  CreatedAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  User IamUser @relation(fields: [UserId], references: [Id], onDelete: Cascade)
+
+  @@unique([Provider, ProviderSubject], map: "iam_user_identities_provider_subject_key")
+  @@index([UserId], map: "iam_user_identities_user_idx")
+  @@map("iam_user_identities")
+}
+
+model IamSession {
+  Id                String    @id @default(dbgenerated("gen_random_uuid()")) @map("id") @db.Uuid
+  UserId            String    @map("user_id") @db.Uuid
+  FamilyId          String    @map("family_id") @db.Uuid
+  TokenHash         String    @unique(map: "iam_sessions_token_hash_key") @map("token_hash") @db.Char(64)
+  Remember          Boolean   @default(true) @map("remember")
+  CreatedAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  LastUsedAt        DateTime  @default(now()) @map("last_used_at") @db.Timestamptz(6)
+  IdleExpiresAt     DateTime  @map("idle_expires_at") @db.Timestamptz(6)
+  AbsoluteExpiresAt DateTime? @map("absolute_expires_at") @db.Timestamptz(6)
+  RevokedAt         DateTime? @map("revoked_at") @db.Timestamptz(6)
+  RevokedReason     String?   @map("revoked_reason") @db.VarChar(40)
+  RotatedAt         DateTime? @map("rotated_at") @db.Timestamptz(6)
+  ReplacedBy        String?   @map("replaced_by") @db.Uuid
+  ActiveAccountId   String?   @map("active_account_id") @db.Uuid
+  ReauthAt          DateTime? @map("reauth_at") @db.Timestamptz(6)
+  IpHash            String?   @map("ip_hash") @db.VarChar(64)
+  UserAgent         String?   @map("user_agent") @db.VarChar(255)
+
+  User          IamUser     @relation(fields: [UserId], references: [Id], onDelete: Cascade)
+  ActiveAccount IamAccount? @relation(fields: [ActiveAccountId], references: [Id], onDelete: SetNull)
+
+  @@index([UserId], map: "iam_sessions_user_idx")
+  @@index([FamilyId], map: "iam_sessions_family_idx")
+  @@map("iam_sessions")
+}
+
+model IamToken {
+  Id         String    @id @default(dbgenerated("gen_random_uuid()")) @map("id") @db.Uuid
+  UserId     String    @map("user_id") @db.Uuid
+  Purpose    String    @map("purpose") @db.VarChar(20)
+  TokenHash  String    @unique(map: "iam_tokens_token_hash_key") @map("token_hash") @db.Char(64)
+  ExpiresAt  DateTime  @map("expires_at") @db.Timestamptz(6)
+  ConsumedAt DateTime? @map("consumed_at") @db.Timestamptz(6)
+  CreatedAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  User IamUser @relation(fields: [UserId], references: [Id], onDelete: Cascade)
+
+  @@index([UserId, Purpose], map: "iam_tokens_user_purpose_idx")
+  @@map("iam_tokens")
+}
+
+/// Auditoría única. `UserId` es una referencia lógica (sin FK): la purga de usuarios borra sus eventos de forma explícita.
+model IamEvent {
+  Id        BigInt   @id @default(autoincrement()) @map("id")
+  UserId    String?  @map("user_id") @db.Uuid
+  EventType String   @map("event_type") @db.VarChar(40)
+  IpHash    String?  @map("ip_hash") @db.VarChar(64)
+  UserAgent String?  @map("user_agent") @db.VarChar(255)
+  Metadata  Json     @default("{}") @map("metadata")
+  CreatedAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([UserId, CreatedAt], map: "iam_events_user_created_idx")
+  @@index([CreatedAt], map: "iam_events_created_idx")
+  @@index([EventType, CreatedAt], map: "iam_events_type_created_idx")
+  @@map("iam_events")
+}
+
+/// Almacén del limitador de uso (rate-limiter-flexible): lo gestiona la librería.
+model IamRateLimit {
+  Key    String  @id @map("key") @db.VarChar(255)
+  Points Int     @default(0) @map("points")
+  Expire BigInt? @map("expire")
+
+  @@map("iam_rate_limits")
+}
+
+model IamAccountInvitation {
+  Id              String    @id @default(dbgenerated("gen_random_uuid()")) @map("id") @db.Uuid
+  AccountId       String    @map("account_id") @db.Uuid
+  InvitedBy       String    @map("invited_by") @db.Uuid
+  EmailNormalized String    @map("email_normalized") @db.VarChar(254)
+  Role            String    @default("viewer") @map("role") @db.VarChar(10)
+  TokenHash       String    @unique(map: "iam_account_invitations_token_hash_key") @map("token_hash") @db.Char(64)
+  ExpiresAt       DateTime  @map("expires_at") @db.Timestamptz(6)
+  ConsumedAt      DateTime? @map("consumed_at") @db.Timestamptz(6)
+  RevokedAt       DateTime? @map("revoked_at") @db.Timestamptz(6)
+  CreatedAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  Account IamAccount @relation(fields: [AccountId], references: [Id], onDelete: Cascade)
+  Inviter IamUser    @relation(fields: [InvitedBy], references: [Id], onDelete: Cascade)
+
+  @@index([AccountId], map: "iam_account_invitations_account_idx")
+  @@map("iam_account_invitations")
+}
+
+model IamOwnerInvitation {
+  Id              String    @id @default(dbgenerated("gen_random_uuid()")) @map("id") @db.Uuid
+  EmailNormalized String    @map("email_normalized") @db.VarChar(254)
+  InvitedBy       String?   @map("invited_by") @db.Uuid
+  TokenHash       String    @unique(map: "iam_owner_invitations_token_hash_key") @map("token_hash") @db.Char(64)
+  ExpiresAt       DateTime  @map("expires_at") @db.Timestamptz(6)
+  ConsumedAt      DateTime? @map("consumed_at") @db.Timestamptz(6)
+  RevokedAt       DateTime? @map("revoked_at") @db.Timestamptz(6)
+  CreatedAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  Inviter IamUser? @relation(fields: [InvitedBy], references: [Id], onDelete: SetNull)
+
+  @@map("iam_owner_invitations")
+}
+
+model IamUserPreference {
+  UserId      String   @id @map("user_id") @db.Uuid
+  Locale      String?  @map("locale") @db.VarChar(5)
+  Theme       String?  @map("theme") @db.VarChar(24)
+  UiScale     String?  @map("ui_scale") @db.VarChar(10)
+  NavPosition String?  @map("nav_position") @db.VarChar(5)
+  UpdatedAt   DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  User IamUser @relation(fields: [UserId], references: [Id], onDelete: Cascade)
+
+  @@map("iam_user_preferences")
+}
+
+model IamSetting {
+  Key       String   @id @map("key") @db.VarChar(64)
+  Value     Json     @map("value")
+  UpdatedBy String?  @map("updated_by") @db.Uuid
+  UpdatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  Updater IamUser? @relation(fields: [UpdatedBy], references: [Id], onDelete: SetNull)
+
+  @@map("iam_settings")
+}
+
+model IamAccountNotice {
+  Id           String   @id @default(dbgenerated("gen_random_uuid()")) @map("id") @db.Uuid
+  AccountId    String   @map("account_id") @db.Uuid
+  Kind         String   @map("kind") @db.VarChar(30)
+  ScheduledFor DateTime @map("scheduled_for") @db.Date
+  SentAt       DateTime @default(now()) @map("sent_at") @db.Timestamptz(6)
+  Recipients   Int      @default(0) @map("recipients")
+
+  Account IamAccount @relation(fields: [AccountId], references: [Id], onDelete: Cascade)
+
+  @@unique([AccountId, Kind, ScheduledFor], map: "iam_account_notices_unique")
+  @@map("iam_account_notices")
+}
+
+model IamUserMfa {
+  UserId       String    @id @map("user_id") @db.Uuid
+  SecretEnc    String    @map("secret_enc")
+  EnabledAt    DateTime? @map("enabled_at") @db.Timestamptz(6)
+  LastUsedStep BigInt?   @map("last_used_step")
+  CreatedAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  User IamUser @relation(fields: [UserId], references: [Id], onDelete: Cascade)
+
+  @@map("iam_user_mfa")
+}
+
+model IamMfaRecoveryCode {
+  Id        String    @id @default(dbgenerated("gen_random_uuid()")) @map("id") @db.Uuid
+  UserId    String    @map("user_id") @db.Uuid
+  CodeHash  String    @map("code_hash") @db.Char(64)
+  UsedAt    DateTime? @map("used_at") @db.Timestamptz(6)
+  CreatedAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  User IamUser @relation(fields: [UserId], references: [Id], onDelete: Cascade)
+
+  @@unique([UserId, CodeHash], map: "iam_mfa_recovery_codes_user_hash_key")
+  @@map("iam_mfa_recovery_codes")
+}

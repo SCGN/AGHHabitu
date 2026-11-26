@@ -1,8 +1,21 @@
 import Fastify, { FastifyInstance } from 'fastify';
 import cors from '@fastify/cors';
 import rateLimit from '@fastify/rate-limit';
+import cookie from '@fastify/cookie';
 import { errorHandler, eventsReceiverPlugin, registerCapabilityPolicy } from './platform';
-import { config } from './config';
+import { APP_KEY, config } from './config';
+import { createAccountsService } from './modules/iam/accounts.service';
+import { createGoogleVerifier } from './modules/iam/google';
+import { createGoogleAuthService } from './modules/iam/google-auth.service';
+import { createIamService } from './modules/iam/iam.service';
+import { iamRoutes } from './modules/iam/iam.routes';
+import { consoleMailer } from './modules/iam/mailer';
+import { createMfaService } from './modules/iam/mfa.service';
+import { createPrivacyService, setPrivacyService } from './modules/iam/privacy.service';
+import { isPwnedPassword } from './modules/iam/pwned';
+import { createSmtpMailer } from './modules/iam/smtp-mailer';
+import { googleSecretResolver, infisicalSmtpPassword, smtpFrom } from './modules/iam/smtp-config';
+import { createAccessTokenSigner } from './modules/iam/tokens';
 import { eventHandlers } from './events/handlers';
 import { apiManualRoutes } from './modules/api-manual/api-manual.routes';
 import { areaRoutes } from './modules/areas/areas.routes';
@@ -24,7 +37,8 @@ import { ServiceOverrides, createServices, setServices } from './shared/services
 const ORG_PREFIX = '/api/v1/organizations/:orgSlug';
 
 export async function buildApp(overrides: ServiceOverrides = {}): Promise<FastifyInstance> {
-  const services = createServices(overrides);
+  const signer = await createAccessTokenSigner({ issuer: config.IAM_ISSUER, audience: APP_KEY, privateKeyPem: config.IAM_JWT_PRIVATE_KEY });
+  const services = createServices({ ...overrides, localIssuer: { issuer: signer.issuer, keys: signer.keys } });
   setServices(services);
 
   const app = Fastify({
@@ -64,6 +78,55 @@ export async function buildApp(overrides: ServiceOverrides = {}): Promise<Fastif
       return reply.status(500).send({ status: 'DOWN', database: 'DISCONNECTED', timestamp: new Date().toISOString() });
     }
   });
+
+  const smtpPassword = infisicalSmtpPassword();
+  const mailer =
+    overrides.mailer ??
+    (config.SMTP_HOST
+      ? createSmtpMailer({ host: config.SMTP_HOST, port: config.SMTP_PORT, secure: config.SMTP_SECURE, user: config.SMTP_USER, pass: config.SMTP_PASSWORD, resolvePassword: smtpPassword, from: smtpFrom() })
+      : consoleMailer);
+  const mfaService = createMfaService({ prisma, encryptionKey: config.GRADUALHQ_APP_SECRET });
+  const iamService = createIamService({
+    mfa: mfaService,
+    challengeSecret: `${config.GRADUALHQ_APP_SECRET}|mfa-challenge`,
+    prisma,
+    signer,
+    mailer,
+    isPwned: config.IAM_PWNED_CHECK && config.NODE_ENV !== 'test' ? (password) => isPwnedPassword(password) : undefined,
+    appUrl: config.IAM_APP_URL,
+    ownerEmail: config.IAM_OWNER_EMAIL,
+    ipPepper: config.IAM_IP_PEPPER,
+  });
+  const googleSecret = googleSecretResolver();
+  const google =
+    overrides.googleVerifier || (config.GOOGLE_CLIENT_ID && googleSecret)
+      ? {
+          clientId: config.GOOGLE_CLIENT_ID ?? 'cliente-de-pruebas',
+          service: createGoogleAuthService({
+            prisma,
+            verifier: overrides.googleVerifier ?? createGoogleVerifier({ clientId: config.GOOGLE_CLIENT_ID!, resolveSecret: googleSecret! }),
+            startSession: (userId, remember, context) => iamService.startSessionFor(userId, remember, context),
+          }),
+        }
+      : undefined;
+  /** Cabeceras de seguridad; las respuestas de acceso (sesión, tokens, datos personales) nunca se cachean. */
+  app.addHook('onSend', async (request, reply) => {
+    reply.header('x-content-type-options', 'nosniff').header('x-frame-options', 'DENY').header('referrer-policy', 'no-referrer');
+    if (config.NODE_ENV === 'production') reply.header('strict-transport-security', 'max-age=31536000; includeSubDomains');
+    if (request.url.startsWith('/api/v1/auth/') || request.url.startsWith('/api/v1/accounts/')) reply.header('cache-control', 'no-store');
+  });
+  app.get('/.well-known/jwks.json', async () => signer.jwks());
+  const privacyService = createPrivacyService({
+    prisma,
+    /** La autoría apunta a la proyección del usuario: se conserva el contenido, no la identidad. */
+    anonymizeProjection: async (userId) => {
+      await prisma.appUser.updateMany({ where: { Id: userId }, data: { Email: `eliminado-${userId}@invalid`, FullName: 'Usuario eliminado', AvatarUrl: null } });
+    },
+  });
+  setPrivacyService(privacyService);
+  const accountsService = createAccountsService({ prisma, mailer, appUrl: config.IAM_APP_URL });
+  await app.register(cookie);
+  await app.register(iamRoutes, { prefix: '/api/v1', service: iamService, google, accounts: accountsService, mfa: mfaService, privacy: privacyService, signer, audience: APP_KEY, secureCookies: config.NODE_ENV === 'production', rateLimitFactor: config.NODE_ENV === 'test' ? 1000 : 1 });
 
   registerCapabilityPolicy(app, { prefix: ORG_PREFIX, read: 'growth.view', rules: habituCapabilityRules });
   for (const routes of [apiManualRoutes, areaRoutes, areaSnapshotRoutes, goalRoutes, growthExportRoutes, habitRoutes, insightsRoutes, journalRoutes, projectRoutes, weeklyActionRoutes, winRoutes, xpRoutes]) {

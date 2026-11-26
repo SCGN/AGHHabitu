@@ -2,6 +2,7 @@ import { buildApp } from './app';
 import { config } from './config';
 import { AreaSnapshotCronService } from './modules/area-snapshots/area-snapshot-cron.service';
 import { WeeklyActionService } from './modules/weekly-actions/weekly-actions.service';
+import { privacyService } from './modules/iam/privacy.service';
 import { DatabaseInitService } from './shared/db-init';
 import { purgeExpiredNonces, services } from './shared/services';
 
@@ -32,6 +33,14 @@ async function start() {
   try {
     await DatabaseInitService.ensureDatabaseAndSchema();
     const app = await buildApp();
+
+    const purgeAccounts = () =>
+      privacyService()
+        .purgeExpired()
+        .then((count) => count > 0 && app.log.info(`Bajas: ${count} usuario(s) purgados`))
+        .catch((error) => app.log.error(error, 'Error en la purga de bajas'));
+    void purgeAccounts();
+    setInterval(purgeAccounts, 24 * 60 * 60 * 1000).unref();
 
     scheduleWeeklyArchive(app.log);
     AreaSnapshotCronService.start();
