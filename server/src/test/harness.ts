@@ -31,7 +31,7 @@ export interface FakeKanbanState {
   down: boolean;
 }
 
-/** GradualHQ Kanban simulado detrás del relay del host (/internal/cards/*, /internal/goals/card-stats). */
+/** AGHKanban simulado detrás del relay del host (/internal/cards/*, /internal/goals/card-stats). */
 function createFakeKanban(host: ReturnType<typeof createFakeHost>) {
   const state: FakeKanbanState = { cards: new Map(), archivedByGoal: new Map(), actionSyncs: [], events: host.state.published, down: false };
   const routes: Record<string, (body: Record<string, unknown>) => unknown> = {
@@ -79,7 +79,8 @@ export interface Harness {
   stop(): Promise<void>;
 }
 
-export async function bootstrap(): Promise<Harness> {
+/** `hostless`: sin HOST_BASE_URL (solo identidad propia), como en producción sin GradualHQ conectado. */
+export async function bootstrap(options: { hostless?: boolean } = {}): Promise<Harness> {
   const keys = makeKeyPair();
   const port = await freePort();
   const databaseDir = mkdtempSync(path.join(tmpdir(), 'agh-habitu-pg-'));
@@ -102,7 +103,7 @@ export async function bootstrap(): Promise<Harness> {
     FAILOVER_APP_KEY: 'gradualhq-habitu',
     DATABASE_URL: `postgresql://postgres:test@127.0.0.1:${port}/agh_habitu_test?schema=public`,
     GRADUALHQ_APP_SECRET: TEST_APP_SECRET,
-    HOST_BASE_URL: 'http://host.test',
+    HOST_BASE_URL: options.hostless ? '' : 'http://host.test',
   });
 
   const host = createFakeHost('gradualhq-habitu');

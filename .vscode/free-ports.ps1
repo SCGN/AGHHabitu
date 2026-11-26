@@ -1,5 +1,5 @@
 param(
-    [int[]]$Ports = @(3000, 3003, 4203, 8324)
+    [int[]]$Ports = @(3003, 4203, 8324)
 )
 
 foreach ($port in $Ports) {

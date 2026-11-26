@@ -1,13 +1,13 @@
-# Arquitectura de GradualHQ Habitu
+# Arquitectura de AGHHabitu
 
 ## Visión General
-GradualHQ Habitu es un módulo satélite de desarrollo personal y crecimiento (metas, áreas, hábitos, diario, logros y XP) estructurado como un sistema distribuido autónomo pero integrado en la plataforma GradualHQ.
+AGHHabitu es un módulo satélite de desarrollo personal y crecimiento (metas, áreas, hábitos, diario, logros y XP) estructurado como un sistema distribuido autónomo pero integrado en la plataforma GradualHQ.
 
 ```
 ┌─────────────────────────────────────────────────────────────────┐
 │                    GradualHQ Host / Standalone                  │
 └────────────────────────────────┬────────────────────────────────┘
-                                 │ HTTP (JWT RS256) / Native Federation
+                                 │ HTTP (JWT RS256 propio)
 ┌────────────────────────────────▼────────────────────────────────┐
 │                       Habitu Client (Angular)                   │
 └────────────────────────────────┬────────────────────────────────┘
@@ -23,16 +23,16 @@ GradualHQ Habitu es un módulo satélite de desarrollo personal y crecimiento (m
 
 ## Decisiones Arquitectónicas y Justificación
 
-### 1. Despliegue Híbrido: Native Federation + SPA Autónoma
-- **Decisión**: El cliente Angular se empaqueta como Micro-Frontend (MFE) mediante `@angular-architects/native-federation` exportando `./Routes`, permitiendo también su ejecución como SPA autónoma (`main.ts`).
-- **Por qué**: Garantiza independencia de ciclo de despliegue respecto al Host GradualHQ sin duplicar código ni reescribir la interfaz.
+### 1. SPA independiente
+- **Decisión**: el cliente Angular es una SPA única (sin federación); las rutas de la app y las de acceso viven en `app.routes.ts`.
+- **Por qué**: una sola forma de ejecutarse, sin dependencia del ciclo de despliegue del host.
 
-### 2. Autenticación Delegada e Identidad sin Persistencia Local de Usuarios
-- **Decisión**: Las credenciales residen en el backend central de GradualHQ (`/auth/login`). Habitu verifica tokens JWT firmados asimétricamente (RS256 con `aud = gradualhq-habitu`) usando las claves públicas del JWKS del host (`HOST_BASE_URL/.well-known/jwks.json`).
-- **Por qué**: Evita la duplicación de cuentas, hash de contraseñas y brechas de seguridad distribuida entre microservicios.
+### 2. Identidad propia
+- **Decisión**: tablas `iam_*` (usuarios, cuentas, miembros, sesiones, MFA…), tokens RS256 propios (emisor `aghhabitu-iam`, audiencia = clave de la app), refresh rotado y confirmación del usuario, la cuenta y el rol en la base de datos en cada petición. Sin host (`HOST_BASE_URL` vacío) el kit de plataforma es local; con host se aceptan además sus tokens.
+- **Por qué**: la aplicación funciona sola y GradualHQ pasa a ser un cliente más por API.
 
 ### 3. Aislamiento de Base de Datos y Multi-Tenancy
-- **Decisión**: Base de datos PostgreSQL independiente (`gradualhq_habitu`) administrada con Prisma ORM. Todas las entidades de negocio incluyen `org_id` y se filtran mediante `org-middleware.ts`.
+- **Decisión**: Base de datos PostgreSQL independiente (`agh_habitu` / `agh_habitu_dev`) administrada con Prisma ORM. Todas las entidades de negocio incluyen `org_id` y se filtran mediante `org-middleware.ts`.
 - **Por qué**: Asegura el aislamiento de datos entre empresas/organizaciones y previene fugas de información inter-tenant a nivel de middleware.
 
 ### 4. Integración Event-Driven y Resiliencia con Kanban

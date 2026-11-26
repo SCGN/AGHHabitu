@@ -10,7 +10,7 @@ async function lookupGoals(body: unknown): Promise<GoalLookupResponse> {
   return { goals: goals.map((g) => ({ id: g.Id, projectId: g.ProjectId, title: g.Title, color: g.Color, status: g.Status, isDeleted: g.DeletedAt !== null })) };
 }
 
-/** Rutas servicio-a-servicio: GradualHQ Kanban consulta aquí, a través del relay del host, los objetivos que enlaza a sus tarjetas. */
+/** Rutas servicio-a-servicio: AGHKanban consulta aquí, a través del relay del host, los objetivos que enlaza a sus tarjetas. */
 export async function internalRoutes(fastify: FastifyInstance) {
   await fastify.register(signedRoutesPlugin, {
     inbound: services().inbound,

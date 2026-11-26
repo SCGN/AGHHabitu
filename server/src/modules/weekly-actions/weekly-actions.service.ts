@@ -71,7 +71,7 @@ export class WeeklyActionService {
   }
 
   /**
-   * Actualiza una acción y, si está vinculada a una tarjeta, se lo comunica a GradualHQ Kanban (comando firmado).
+   * Actualiza una acción y, si está vinculada a una tarjeta, se lo comunica a AGHKanban (comando firmado).
    * Si Kanban no responde el cambio se conserva aquí: la acción semanal no se pierde por un fallo del otro dominio.
    */
   public static async update(actor: Actor, actionId: string, input: UpdateInput) {

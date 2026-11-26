@@ -16,7 +16,7 @@ const goal = (Id: string, extra: Partial<Goal> = {}): Goal => ({
   Priority: 'medium', Status: 'activo', Color: null, StartDate: null, EndDate: null, KeyResults: [], ...extra,
 });
 
-describe('Crecimiento (GradualHQ Habitu)', () => {
+describe('Crecimiento (AGHHabitu)', () => {
   const api: Record<string, ReturnType<typeof vi.fn>> = {};
   for (const name of [
     'listAreas', 'areaXp', 'createArea', 'getArea', 'updateArea', 'deleteArea', 'listProjects', 'assignProject', 'unassignProject', 'listGoals', 'createGoal', 'updateGoal', 'deleteGoal',

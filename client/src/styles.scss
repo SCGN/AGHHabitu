@@ -1,34 +1,54 @@
+@use 'sass:list';
+@use 'sass:map';
+
+// Temas: cada uno define la misma paleta de variables. `system` sigue el esquema del sistema operativo.
+$themes: (
+  'light': ('#f6f7fb', '#ffffff', '#eef0f6', '#1c2030', '#6a7188', '#dde1ec', '#2563eb', '#ffffff', '#c62828', '#2e7d32', '#b26a00', light),
+  'dark': ('#12141c', '#1b1e29', '#252938', '#e8eaf2', '#9aa1b8', '#2f3446', '#6d9bff', '#0e1220', '#ff8a80', '#81c784', '#ffb74d', dark),
+  'dracula': ('#21222c', '#282a36', '#343746', '#f8f8f2', '#a3a8c3', '#44475a', '#bd93f9', '#1e1f29', '#ff6e6e', '#50fa7b', '#ffb86c', dark),
+  'nord': ('#2e3440', '#3b4252', '#434c5e', '#eceff4', '#a9b3c6', '#4c566a', '#88c0d0', '#1f2733', '#e07a85', '#a3be8c', '#ebcb8b', dark),
+  'catppuccin-mocha': ('#181825', '#1e1e2e', '#313244', '#cdd6f4', '#a6adc8', '#45475a', '#89b4fa', '#11111b', '#f38ba8', '#a6e3a1', '#f9e2af', dark),
+  'catppuccin-latte': ('#e6e9ef', '#eff1f5', '#ccd0da', '#4c4f69', '#6c6f85', '#bcc0cc', '#1e66f5', '#ffffff', '#d20f39', '#40a02b', '#a76400', light),
+  'tokyo-night': ('#16161e', '#1a1b26', '#24283b', '#c0caf5', '#9aa5ce', '#2f334d', '#7aa2f7', '#10121b', '#f7768e', '#9ece6a', '#e0af68', dark),
+  'gruvbox-dark': ('#1d2021', '#282828', '#3c3836', '#ebdbb2', '#a89984', '#504945', '#83a598', '#1d2021', '#fb4934', '#b8bb26', '#fabd2f', dark),
+  'gruvbox-light': ('#f2e5bc', '#fbf1c7', '#ebdbb2', '#3c3836', '#665c54', '#d5c4a1', '#076678', '#fbf1c7', '#9d0006', '#79740e', '#8f5f00', light),
+  'one-dark': ('#21252b', '#282c34', '#2c313a', '#abb2bf', '#8b93a3', '#3e4451', '#61afef', '#1b1f27', '#e06c75', '#98c379', '#e5c07b', dark),
+  'solarized-dark': ('#001e26', '#002b36', '#073642', '#93a1a1', '#839496', '#0f4753', '#4aa3df', '#00212b', '#e0605a', '#859900', '#b58900', dark),
+  'solarized-light': ('#eee8d5', '#fdf6e3', '#f2ebd3', '#586e75', '#657b83', '#ddd6c1', '#1f6fb2', '#fdf6e3', '#cb4b16', '#5c7a00', '#8a6500', light),
+);
+
+@mixin palette($p) {
+  --bg: #{list.nth($p, 1)};
+  --surface: #{list.nth($p, 2)};
+  --surface-2: #{list.nth($p, 3)};
+  --text: #{list.nth($p, 4)};
+  --muted: #{list.nth($p, 5)};
+  --border: #{list.nth($p, 6)};
+  --primary: #{list.nth($p, 7)};
+  --primary-contrast: #{list.nth($p, 8)};
+  --danger: #{list.nth($p, 9)};
+  --ok: #{list.nth($p, 10)};
+  --warn: #{list.nth($p, 11)};
+  color-scheme: #{list.nth($p, 12)};
+}
+
 :root {
-  --bg: #f6f7fb;
-  --surface: #ffffff;
-  --surface-2: #eef0f6;
-  --text: #1c2030;
-  --muted: #6a7188;
-  --border: #dde1ec;
-  --primary: #2563eb;
-  --primary-contrast: #ffffff;
-  --danger: #c62828;
-  --ok: #2e7d32;
+  @include palette(map.get($themes, 'light'));
   --radius: 10px;
   --gap: 16px;
-  color-scheme: light;
 }
 
 @media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #12141c;
-    --surface: #1b1e29;
-    --surface-2: #252938;
-    --text: #e8eaf2;
-    --muted: #9aa1b8;
-    --border: #2f3446;
-    --primary: #6d9bff;
-    --primary-contrast: #0e1220;
-    --danger: #ff8a80;
-    --ok: #81c784;
-    color-scheme: dark;
-  }
+  :root:not([data-theme]), :root[data-theme='system'] { @include palette(map.get($themes, 'dark')); }
 }
+
+@each $name, $p in $themes {
+  :root[data-theme='#{$name}'] { @include palette($p); }
+}
+
+:root[data-scale='compact'] { font-size: 14px; }
+:root[data-scale='large'] { font-size: 18px; }
+:root[data-scale='xlarge'] { font-size: 20px; }
 
 * { box-sizing: border-box; }
 
@@ -125,3 +145,25 @@ fieldset.bare { border: 0; padding: 0; margin: 0; min-width: 0; }
   .sidebar { width: 100%; border-right: 0; border-bottom: 1px solid var(--border); }
   .content { padding: 12px; }
 }
+
+.divider { display: flex; align-items: center; gap: 10px; margin: 6px 0; color: var(--muted, var(--text)); font-size: .85em; &::before, &::after { content: ''; flex: 1; border-top: 1px solid var(--border); } }
+
+// Acceso, menú de usuario y ajustes.
+.skip-link { position: absolute; left: -9999px; top: 0; padding: 8px 12px; background: var(--primary); color: var(--primary-contrast); z-index: 100; &:focus { left: 8px; top: 8px; } }
+.check { display: flex; align-items: center; gap: 8px; margin: 4px 0 12px; font-size: .9rem; }
+.user { position: relative; }
+.user-trigger { gap: 8px; }
+.avatar { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--primary); color: var(--primary-contrast); font-size: .75rem; font-weight: 700; }
+.user-name { max-width: 14ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.menu {
+  position: absolute; right: 0; top: calc(100% + 6px); z-index: 20; min-width: 220px; display: flex; flex-direction: column; padding: 6px;
+  box-shadow: 0 8px 24px rgb(0 0 0 / .3);
+  .menu-info { display: flex; flex-direction: column; padding: 8px 10px; border-bottom: 1px solid var(--border); margin-bottom: 4px; overflow-wrap: anywhere; }
+  a, button { display: block; text-align: left; padding: 8px 10px; border-radius: 8px; border: 0; background: none; color: var(--text); font: inherit; cursor: pointer; }
+  a:hover, button:hover, a:focus-visible, button:focus-visible { background: var(--surface-2); text-decoration: none; }
+}
+.tabs { display: flex; gap: 4px; margin-bottom: 12px; flex-wrap: wrap; .btn[aria-selected='true'] { background: var(--primary); color: var(--primary-contrast); border-color: var(--primary); } }
+.legal-footer { padding: 12px 16px; border-top: 1px solid var(--border); font-size: .85rem; text-align: center; }
+.legal h2 { font-size: 1rem; margin-top: 1em; }
+:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.secret { font-size: 1.1rem; letter-spacing: .08em; word-break: break-all; }

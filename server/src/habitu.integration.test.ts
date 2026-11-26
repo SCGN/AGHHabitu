@@ -7,7 +7,7 @@ import { Harness, ORG, OTHER_ORG, bootstrap } from './test/harness';
 
 const PREFIX = `/api/v1/organizations/${ORG.slug}`;
 
-describe('GradualHQ Habitu: áreas, objetivos, acciones semanales y enlace con Kanban (PostgreSQL real)', () => {
+describe('AGHHabitu: áreas, objetivos, acciones semanales y enlace con Kanban (PostgreSQL real)', () => {
   let h: Harness;
   const ana = { userId: 'u-ana' };
 
@@ -58,7 +58,7 @@ describe('GradualHQ Habitu: áreas, objetivos, acciones semanales y enlace con K
   });
 
   test('salud: responde con su propio nombre y la base conectada', async () => {
-    assert.equal((await h.app.inject({ method: 'GET', url: '/health' })).json().app, 'GradualHQ Habitu');
+    assert.equal((await h.app.inject({ method: 'GET', url: '/health' })).json().app, 'AGHHabitu');
     assert.equal((await h.app.inject({ method: 'GET', url: '/api/health' })).json().database, 'CONNECTED');
   });
 

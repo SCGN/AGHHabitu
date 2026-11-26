@@ -161,7 +161,7 @@ export class ApiError extends Error {
 }
 
 /**
- * API de GradualHQ Habitu. Cada petición lleva el token acotado (aud = gradualhq-habitu) que entrega la sesión;
+ * API de AGHHabitu. Cada petición lleva el token acotado (aud = gradualhq-habitu) que entrega la sesión;
  * una respuesta 401 fuerza una renovación y se reintenta una vez.
  */
 @Injectable()

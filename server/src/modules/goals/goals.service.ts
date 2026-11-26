@@ -84,7 +84,7 @@ export class GoalService {
       new Set(goals.flatMap((g) => ((g.Subtasks as any[]) || []).map((s) => s.cardId).filter(Boolean)))
     ) as string[];
 
-    // Las tarjetas son de GradualHQ Kanban: se consultan por su ruta interna y, si no responde, se degrada a lo último conocido.
+    // Las tarjetas son de AGHKanban: se consultan por su ruta interna y, si no responde, se degrada a lo último conocido.
     const [pointsMap, xpMap, goalTypeXp, cards] = await Promise.all([
       archivedCounts(orgId, ids),
       XpService.xpEarnedForGoals(ids),

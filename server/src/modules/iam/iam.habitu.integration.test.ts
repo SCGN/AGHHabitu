@@ -35,7 +35,7 @@ describe('Identidad propia → Habitu: un usuario de iam_* usa la API de crecimi
   };
 
   before(async () => {
-    h = await bootstrap();
+    h = await bootstrap({ hostless: true });
   });
   after(async () => {
     await h.stop();

@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { idSchema } from './common';
 
 /**
- * Contrato GradualHQ Kanban ⇄ GradualHQ Habitu. Las tarjetas son de Kanban y los objetivos/acciones semanales de Habitu:
+ * Contrato AGHKanban ⇄ AGHHabitu. Las tarjetas son de Kanban y los objetivos/acciones semanales de Habitu:
  * ninguna app lee las tablas de la otra. Comandos y consultas van por rutas internas firmadas de Kanban;
  * los cambios se comunican con eventos.
  */

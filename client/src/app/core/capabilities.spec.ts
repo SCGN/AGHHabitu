@@ -1,9 +1,9 @@
 import { TestBed } from '@angular/core/testing';
-import type { GradualSession } from './platform-contracts';
+import type { HabituSession } from './platform-contracts';
 import { injectCan } from './capabilities';
 import { HABITU_SESSION } from './session';
 
-function canFor(session: Partial<GradualSession>) {
+function canFor(session: Partial<HabituSession>) {
   TestBed.configureTestingModule({ providers: [{ provide: HABITU_SESSION, useValue: { appKey: 'gradualhq-habitu', role: 'member', ...session } }] });
   return TestBed.runInInjectionContext(() => injectCan());
 }

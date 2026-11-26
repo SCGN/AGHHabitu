@@ -1,6 +1,6 @@
-// GradualHQ Habitu: áreas de vida, objetivos/OKR, hábitos, diario, logros, acciones semanales y XP/rangos.
+// AGHHabitu: áreas de vida, objetivos/OKR, hábitos, diario, logros, acciones semanales y XP/rangos.
 // Ninguna FK sale de esta base. Usuarios y proyectos son proyecciones locales (app_users, project_refs);
-// OrgId, ProjectId, CardId y ParentCardId son referencias lógicas (las tarjetas son de GradualHQ Kanban).
+// OrgId, ProjectId, CardId y ParentCardId son referencias lógicas (las tarjetas son de AGHKanban).
 
 datasource db {
   provider = "postgresql"

@@ -1,6 +1,4 @@
 {
-  "gradualhqApiUrl": "http://localhost:3000/api/v1",
   "apiUrl": "http://localhost:3003/api/v1",
-  "appKey": "gradualhq-habitu",
-  "googleClientId": "333161893097-tos7khg2nlnp8tkkv05f17kbi8o1pta1.apps.googleusercontent.com"
+  "appKey": "gradualhq-habitu"
 }

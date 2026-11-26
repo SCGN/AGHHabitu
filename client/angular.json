@@ -7,7 +7,7 @@
   },
   "newProjectRoot": "projects",
   "projects": {
-    "gradualhq-habitu": {
+    "agh-habitu": {
       "projectType": "application",
       "schematics": {
         "@schematics/angular:component": {
@@ -19,38 +19,6 @@
       "prefix": "app",
       "architect": {
         "build": {
-          "builder": "@angular-architects/native-federation:build",
-          "options": {
-            "cacheExternalArtifacts": true,
-            "tsConfig": "tsconfig.federation.json"
-          },
-          "configurations": {
-            "production": {
-              "target": "gradualhq-habitu:esbuild:production"
-            },
-            "development": {
-              "target": "gradualhq-habitu:esbuild:development",
-              "dev": true
-            }
-          },
-          "defaultConfiguration": "production"
-        },
-        "serve": {
-          "builder": "@angular-architects/native-federation:build",
-          "options": {
-            "target": "gradualhq-habitu:serve-original:development",
-            "tsConfig": "tsconfig.federation.json",
-            "rebuildDelay": 500,
-            "cacheExternalArtifacts": true,
-            "dev": true,
-            "devServer": true,
-            "port": 0
-          }
-        },
-        "test": {
-          "builder": "@angular/build:unit-test"
-        },
-        "esbuild": {
           "builder": "@angular/build:application",
           "options": {
             "browser": "src/main.ts",
@@ -62,8 +30,9 @@
                 "input": "public"
               }
             ],
-            "styles": ["src/styles.scss"],
-            "polyfills": ["es-module-shims"]
+            "styles": [
+              "src/styles.scss"
+            ]
           },
           "configurations": {
             "production": {
@@ -89,20 +58,23 @@
           },
           "defaultConfiguration": "production"
         },
-        "serve-original": {
+        "serve": {
           "builder": "@angular/build:dev-server",
           "configurations": {
             "production": {
-              "buildTarget": "gradualhq-habitu:esbuild:production"
+              "buildTarget": "agh-habitu:build:production"
             },
             "development": {
-              "buildTarget": "gradualhq-habitu:esbuild:development"
+              "buildTarget": "agh-habitu:build:development"
             }
           },
           "defaultConfiguration": "development",
           "options": {
             "port": 4203
           }
+        },
+        "test": {
+          "builder": "@angular/build:unit-test"
         }
       }
     }

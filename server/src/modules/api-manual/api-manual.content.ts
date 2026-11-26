@@ -47,7 +47,7 @@ const page = (key: string, row: unknown) => ({ [key]: [row], total: 1, page: 1, 
 const noEnvelope = 'Esta ruta no envuelve la respuesta en `success`/`data`.';
 
 export const ENDPOINTS: EndpointDoc[] = [
-  { group: 'Sistema', method: 'GET', path: '/health', root: true, auth: 'ninguna', summary: 'Comprobación de vida (sin autenticación).', response: { status: 'ok', app: 'GradualHQ Habitu', key: 'gradualhq-habitu' } },
+  { group: 'Sistema', method: 'GET', path: '/health', root: true, auth: 'ninguna', summary: 'Comprobación de vida (sin autenticación).', response: { status: 'ok', app: 'AGHHabitu', key: 'gradualhq-habitu' } },
   { group: 'Sistema', method: 'GET', path: '/api/health', root: true, auth: 'ninguna', summary: 'Comprobación de vida con estado de la base de datos propia.', response: { status: 'UP', database: 'CONNECTED', timestamp: STAMP } },
 
   { group: 'Identidad', method: 'POST', path: '/api/v1/auth/register', root: true, auth: 'ninguna', summary: 'Alta de usuario: crea su cuenta propia (administrador y titular) y envía el correo de confirmación. Responde igual exista o no el correo. (Pública, 10 por minuto y IP).', response: ok },
@@ -137,7 +137,7 @@ export const ENDPOINTS: EndpointDoc[] = [
   { group: 'Datos', method: 'GET', path: '/metrics/summary', auth: 'token', summary: 'Contadores para el panel de GradualHQ.', query: ['projectId'], response: { app: 'gradualhq-habitu', counters: { totalGoals: 4, completedGoals: 1, areas: 3, habits: 5 } }, notes: [noEnvelope] },
   { group: 'Datos', method: 'GET', path: '/trash', auth: 'token', summary: 'Papelera federada: Habitu no tiene elementos restaurables, siempre vacía.', response: { items: [] }, notes: [noEnvelope] },
 
-  { group: 'Manual', method: 'GET', path: '/api-manual', auth: 'token', ownerOnly: true, summary: 'Este manual, en forma estructurada. Solo el propietario (owner) de la organización; cualquier otro rol recibe 403 `OWNER_REQUIRED`.', response: { success: true, data: { title: 'Manual de la API de GradualHQ Habitu', sections: ['...'], endpoints: ['...'] } } },
+  { group: 'Manual', method: 'GET', path: '/api-manual', auth: 'token', ownerOnly: true, summary: 'Este manual, en forma estructurada. Solo el propietario (owner) de la organización; cualquier otro rol recibe 403 `OWNER_REQUIRED`.', response: { success: true, data: { title: 'Manual de la API de AGHHabitu', sections: ['...'], endpoints: ['...'] } } },
 
   { group: 'Rutas internas', method: 'POST', path: '/api/v1/internal/goals/lookup', root: true, auth: 'firma-v2', summary: 'Kanban consulta (a través del host) los objetivos que enlaza a sus tarjetas. Solo acepta la firma v2 del host.', body: { orgId: ORG, goalIds: [GOAL] }, response: { goals: [{ id: GOAL, projectId: null, title: 'Correr 10k', color: null, status: 'activo', isDeleted: false }] } },
   { group: 'Rutas internas', method: 'POST', path: '/api/v1/internal/events', root: true, auth: 'firma-v2', summary: 'Entrada del bus de eventos del host (idempotente por `id`). Solo acepta la firma v2 del host.', body: { id: 'evt-0001', type: 'card.progress_changed', orgId: ORG, occurredAt: STAMP, payload: { cardId: 'card-1', goalId: GOAL, archivedCount: 2 } }, response: { status: 'processed' }, notes: ['Estados: `processed`, `duplicate` (ya procesado) o `ignored` (tipo sin manejador, HTTP 202).'] },
@@ -148,7 +148,7 @@ export const SECTIONS: ManualSection[] = [
     id: 'que-es',
     title: '1. Qué es Habitu y para qué sirve su API',
     paragraphs: [
-      'GradualHQ Habitu es la aplicación de crecimiento personal de la plataforma GradualHQ: organiza la vida en áreas, con objetivos (OKR), hábitos con check-ins, diario, logros, acciones semanales y un sistema de experiencia (XP) y rangos.',
+      'AGHHabitu es la aplicación de crecimiento personal de la plataforma GradualHQ: organiza la vida en áreas, con objetivos (OKR), hábitos con check-ins, diario, logros, acciones semanales y un sistema de experiencia (XP) y rangos.',
       'Habitu es una aplicación satélite: tiene su propia base de datos y su propio servidor. La identidad (usuarios, organizaciones, proyectos y roles) pertenece a GradualHQ, el «host». Habitu solo guarda copias mínimas (usuarios y proyectos) y se comunica con el host y con otras aplicaciones únicamente por HTTP.',
       'La API sirve para que otra aplicación anexa lea o cree áreas, objetivos, hábitos, diario, logros y acciones semanales en nombre de un usuario, con exactamente los mismos permisos que tendría ese usuario en la interfaz.',
     ],

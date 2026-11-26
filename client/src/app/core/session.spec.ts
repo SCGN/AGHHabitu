@@ -1,198 +1,194 @@
 import { TestBed } from '@angular/core/testing';
 import { ConfigService } from './config.service';
-import { StandaloneError, StandaloneSession } from './session';
+import { AuthError, IamSession } from './session';
 
-const GRADUALHQ = 'http://localhost:3000/api/v1';
-const json = (data: unknown, status = 200) => new Response(JSON.stringify({ success: true, data }), { status });
-const failure = (message: string, status: number) => new Response(JSON.stringify({ error: { message } }), { status });
-const inMinutes = (m: number) => new Date(Date.now() + m * 60_000).toISOString();
+const API = 'http://localhost:3003/api/v1';
+const json = (data: unknown, status = 200) => new Response(JSON.stringify({ data }), { status });
+const failure = (message: string, status: number, code?: string) => new Response(JSON.stringify({ error: { message, code } }), { status });
 
-const me = { id: 'u1', email: 'ana@example.com', fullName: 'Ana' };
-const orgs = [
-  { slug: 'acme', name: 'Acme', role: 'owner' },
-  { slug: 'otra', name: 'Otra', role: 'member' },
-];
+const ACCOUNT = { id: 'acc-1', name: 'Ana', role: 'admin', isPrimary: true };
+const OTHER = { id: 'acc-2', name: 'Equipo', role: 'viewer', isPrimary: false };
+const user = (accounts = [ACCOUNT, OTHER], isOwner = false) => ({ id: 'u1', email: 'ana@example.com', displayName: 'Ana', isOwner, emailVerified: true, accounts });
+const sessionBody = (accessToken = 'tok-1', activeAccountId = 'acc-1', accounts = [ACCOUNT, OTHER]) => ({ accessToken, expiresIn: 900, activeAccountId, user: user(accounts) });
 
-describe('StandaloneSession: login propio contra GradualHQ', () => {
+describe('IamSession: identidad propia', () => {
   const fetchMock = vi.fn();
-  let session: StandaloneSession;
-  const calls = () => fetchMock.mock.calls.map(([url, init]) => `${init?.method ?? 'GET'} ${String(url).replace(GRADUALHQ, '')}`);
+  let session: IamSession;
+  const keyOf = (url: string, init?: RequestInit) => `${init?.method ?? 'GET'} ${url.replace(API, '')}`;
+  const calls = () => fetchMock.mock.calls.map(([url, init]) => keyOf(String(url), init));
+  const count = (key: string) => calls().filter((c) => c === key).length;
+  const route = (handlers: Record<string, (init: RequestInit) => Response>) =>
+    fetchMock.mockImplementation(async (url: string, init: RequestInit = {}) => handlers[keyOf(url, init)]?.(init) ?? failure('no encontrado', 404));
 
   beforeEach(() => {
     fetchMock.mockReset();
     vi.stubGlobal('fetch', fetchMock);
     localStorage.clear();
     TestBed.configureTestingModule({});
-    session = TestBed.inject(StandaloneSession);
+    session = TestBed.inject(IamSession);
   });
   afterEach(() => vi.unstubAllGlobals());
 
-  const routeFetch = (overrides: Record<string, () => Response> = {}) =>
-    fetchMock.mockImplementation(async (url: string, init: RequestInit = {}) => {
-      const key = `${init.method ?? 'GET'} ${url.replace(GRADUALHQ, '')}`;
-      if (overrides[key]) return overrides[key]();
-      if (key === 'GET /users/me') return json(me);
-      if (key === 'GET /organizations') return json(orgs);
-      if (key.startsWith('GET /apps/menu')) return json({ apps: [{ key: 'gradualhq-kanban', apiBaseUrl: 'http://kanban.test/api/v1' }, { key: 'sinapi' }] });
-      if (key === 'POST /auth/login') return json({ user: me });
-      if (key === 'POST /auth/app-token') return json({ token: 'tok', expiresAt: inMinutes(15), orgSlug: 'acme' });
-      return failure('no encontrado', 404);
+  it('login envía las credenciales con cookies, guarda el token solo en memoria y deja la cuenta activa', async () => {
+    route({ 'POST /auth/login': () => json(sessionBody()) });
+    await session.login('ana@example.com', 'x'.repeat(12), false);
+
+    const [, init] = fetchMock.mock.calls[0]!;
+    expect(init.credentials).toBe('include');
+    expect(JSON.parse(init.body)).toEqual({ email: 'ana@example.com', password: 'x'.repeat(12), remember: false });
+    expect(session.isAuthenticated()).toBe(true);
+    expect(session.orgSlug).toBe('acc-1');
+    expect(session.role).toBe('admin');
+    expect(session.capabilities).toBeUndefined();
+    expect(await session.getToken()).toBe('tok-1');
+    expect(JSON.stringify(localStorage)).not.toContain('tok-1');
+  });
+
+  it('login con segundo factor devuelve el desafío SIN abrir sesión; completeMfa la abre', async () => {
+    route({
+      'POST /auth/login': () => json({ mfaRequired: true, challenge: 'desafio' }),
+      'POST /auth/login/mfa': (init) => (JSON.parse(String(init.body)).code === '123456' ? json(sessionBody('tok-mfa')) : failure('El código no es correcto', 401, 'MFA_CODE_INVALID')),
     });
-
-  it('login valida contra GradualHQ (con cookies), y carga usuario y organizaciones', async () => {
-    routeFetch();
-    await session.login('ana@example.com', 'secreto');
-
-    expect(calls()).toEqual(expect.arrayContaining(['POST /auth/login', 'GET /users/me', 'GET /organizations']));
-    for (const [, init] of fetchMock.mock.calls) expect(init.credentials).toBe('include');
+    expect(await session.login('a@b.co', 'x'.repeat(12))).toEqual({ mfaRequired: true, challenge: 'desafio' });
+    expect(session.isAuthenticated()).toBe(false);
+    await expect(session.completeMfa('desafio', '000000')).rejects.toMatchObject({ code: 'MFA_CODE_INVALID' });
+    expect(session.isAuthenticated()).toBe(false);
+    await session.completeMfa('desafio', '123456');
     expect(session.isAuthenticated()).toBe(true);
-    expect(session.orgSlug).toBe('acme');
+    expect(await session.getToken()).toBe('tok-mfa');
+  });
+
+  it('credenciales erróneas lanzan AuthError con el mensaje y el código del servidor y no autentican', async () => {
+    route({ 'POST /auth/login': () => failure('Correo o contraseña incorrectos', 401, 'INVALID_CREDENTIALS') });
+    await expect(session.login('a@b.co', 'mala')).rejects.toMatchObject({ message: 'Correo o contraseña incorrectos', status: 401, code: 'INVALID_CREDENTIALS' });
+    await expect(session.login('a@b.co', 'mala')).rejects.toBeInstanceOf(AuthError);
+    expect(session.isAuthenticated()).toBe(false);
+  });
+
+  it('un usuario sin ninguna cuenta no entra', async () => {
+    route({ 'POST /auth/login': () => json({ ...sessionBody(), activeAccountId: null, user: user([]) }) });
+    await expect(session.login('a@b.co', 'x'.repeat(12))).rejects.toBeInstanceOf(AuthError);
+    expect(session.isAuthenticated()).toBe(false);
+  });
+
+  it('el rol de la cuenta define las capacidades; el Owner tiene rol owner', async () => {
+    route({ 'POST /auth/login': () => json(sessionBody('t', 'acc-2')) });
+    await session.login('a@b.co', 'x'.repeat(12));
+    expect(session.role).toBe('viewer');
+    expect(session.capabilities).toEqual(['page.view']);
+
+    route({ 'POST /auth/login': () => json({ ...sessionBody(), user: user([ACCOUNT], true) }) });
+    await session.login('a@b.co', 'x'.repeat(12));
     expect(session.role).toBe('owner');
-    expect(session.user.email).toBe('ana@example.com');
   });
 
-  it('con credenciales erróneas lanza el mensaje del servidor y NO autentica', async () => {
-    routeFetch({ 'POST /auth/login': () => failure('Credenciales inválidas', 401) });
-    await expect(session.login('ana@example.com', 'mala')).rejects.toMatchObject({ message: 'Credenciales inválidas', status: 401 });
-    expect(session.isAuthenticated()).toBe(false);
-  });
-
-  it('loginWithGoogle reenvía el idToken a GradualHQ (con cookies) y carga usuario y organizaciones', async () => {
-    routeFetch({ 'POST /auth/google': () => json({ user: me }) });
-    await session.loginWithGoogle('id-token-google');
-
-    expect(calls()).toEqual(expect.arrayContaining(['POST /auth/google', 'GET /users/me', 'GET /organizations']));
-    const googleCall = fetchMock.mock.calls.find(([url]) => String(url).endsWith('/auth/google'));
-    expect(JSON.parse(googleCall![1].body)).toEqual({ idToken: 'id-token-google' });
-    for (const [, init] of fetchMock.mock.calls) expect(init.credentials).toBe('include');
+  it('loginWithGoogle envía el código al servidor y abre la sesión', async () => {
+    route({ 'POST /auth/google': () => json(sessionBody('con-google')) });
+    await session.loginWithGoogle('codigo-de-google');
     expect(session.isAuthenticated()).toBe(true);
+    expect(await session.getToken()).toBe('con-google');
+    const call = fetchMock.mock.calls.find((c) => String(c[0]).endsWith('/auth/google'))!;
+    expect(JSON.parse(String((call[1] as RequestInit).body))).toEqual({ code: 'codigo-de-google', remember: true });
   });
 
-  it('loginWithGoogle con token rechazado lanza el mensaje del servidor y NO autentica', async () => {
-    routeFetch({ 'POST /auth/google': () => failure('Token de Google inválido', 401) });
-    await expect(session.loginWithGoogle('malo')).rejects.toMatchObject({ message: 'Token de Google inválido', status: 401 });
-    await expect(session.loginWithGoogle('malo')).rejects.toBeInstanceOf(StandaloneError);
-    expect(session.isAuthenticated()).toBe(false);
-  });
-
-  it('restore() con cookie válida autentica; sin ella queda anónimo pero marca la comprobación', async () => {
-    routeFetch();
+  it('restore() renueva con la cookie de refresh; sin ella queda anónimo pero marca la comprobación', async () => {
+    localStorage.setItem('aghhabitu.session', '1');
+    route({ 'POST /auth/refresh': () => json(sessionBody('restaurado')) });
     await session.restore();
     expect(session.isAuthenticated()).toBe(true);
     expect(session.restored()).toBe(true);
+    expect(await session.getToken()).toBe('restaurado');
 
     TestBed.resetTestingModule();
-    routeFetch({ 'GET /users/me': () => failure('no', 401) });
-    const anonymous = TestBed.inject(StandaloneSession);
+    route({ 'POST /auth/refresh': () => failure('Sesión no válida', 401) });
+    const anonymous = TestBed.inject(IamSession);
     await anonymous.restore();
+    expect(localStorage.getItem('aghhabitu.session')).toBeNull();
+    const calls = fetchMock.mock.calls.length;
+    TestBed.resetTestingModule();
+    await TestBed.inject(IamSession).restore();
+    expect(fetchMock.mock.calls.length).toBe(calls);
     expect(anonymous.isAuthenticated()).toBe(false);
     expect(anonymous.restored()).toBe(true);
   });
 
-  it('un usuario sin ninguna organización no puede entrar', async () => {
-    routeFetch({ 'GET /organizations': () => json([]) });
-    await expect(session.login('a@b.co', 'x')).rejects.toBeInstanceOf(StandaloneError);
-    expect(session.isAuthenticated()).toBe(false);
-  });
-
-  it('getToken pide el token acotado a GradualHQ con la app y la organización, y lo reutiliza mientras sirva', async () => {
-    routeFetch();
-    await session.login('ana@example.com', 'secreto');
-    expect(await session.getToken()).toBe('tok');
-    expect(await session.getToken()).toBe('tok');
-
-    const tokenCalls = fetchMock.mock.calls.filter(([url]) => String(url).endsWith('/auth/app-token'));
-    expect(tokenCalls).toHaveLength(1);
-    expect(JSON.parse(tokenCalls[0][1].body)).toEqual({ appKey: 'gradualhq-habitu', orgSlug: 'acme' });
-  });
-
-  it('renueva el token cuando le quedan menos de 60 s', async () => {
+  it('getToken renueva cuando al token le quedan menos de 60 s y reutiliza mientras sirva', async () => {
     let n = 0;
-    routeFetch({ 'POST /auth/app-token': () => json({ token: `tok-${++n}`, expiresAt: n === 1 ? inMinutes(0.3) : inMinutes(15), orgSlug: 'acme' }) });
-    await session.login('ana@example.com', 'secreto');
-    expect(await session.getToken()).toBe('tok-1');
-    expect(await session.getToken()).toBe('tok-2');
-  });
-
-  it('cambiar de organización descarta el token (pertenece a la anterior) y lo recuerda por usuario', async () => {
-    routeFetch();
-    await session.login('ana@example.com', 'secreto');
-    await session.getToken();
-    session.selectOrganization('otra');
-    expect(session.orgSlug).toBe('otra');
-    await session.getToken();
-    const bodies = fetchMock.mock.calls.filter(([url]) => String(url).endsWith('/auth/app-token')).map(([, init]) => JSON.parse(init.body).orgSlug);
-    expect(bodies).toEqual(['acme', 'otra']);
-    expect(localStorage.getItem('gradualhq-habitu.org')).toBe('otra');
-  });
-
-  it('selectOrganization ignora una organización que el usuario no tiene', async () => {
-    routeFetch();
-    await session.login('ana@example.com', 'secreto');
-    session.selectOrganization('ajena');
-    expect(session.orgSlug).toBe('acme');
-  });
-
-  it('register: sin usuario en la respuesta exige verificar el correo; con invitación entra directo', async () => {
-    routeFetch({ 'POST /auth/register': () => json({ email: 'n@b.co' }) });
-    expect(await session.register({ email: 'n@b.co', password: 'secreto1' })).toBe(true);
-    expect(session.isAuthenticated()).toBe(false);
-
-    routeFetch({ 'POST /auth/register': () => json({ email: 'n@b.co', user: me }) });
-    expect(await session.register({ email: 'n@b.co', password: 'secreto1' })).toBe(false);
-    expect(session.isAuthenticated()).toBe(true);
-  });
-
-  it('verifyEmail y forgotPassword usan los endpoints de GradualHQ', async () => {
-    routeFetch({ 'POST /auth/verify-email': () => json({ user: me }), 'POST /auth/forgot-password': () => json({}) });
-    await session.forgotPassword('a@b.co');
-    await session.verifyEmail('a@b.co', '123456');
-    expect(calls()).toEqual(expect.arrayContaining(['POST /auth/forgot-password', 'POST /auth/verify-email']));
-    expect(session.isAuthenticated()).toBe(true);
-  });
-
-  it('logout limpia la sesión aunque el servidor falle', async () => {
-    routeFetch({ 'POST /auth/logout': () => failure('boom', 500) });
-    await session.login('ana@example.com', 'secreto');
-    await session.logout().catch(() => undefined);
-    expect(session.isAuthenticated()).toBe(false);
-  });
-});
-
-describe('StandaloneSession: comunicación con otras apps', () => {
-  const fetchMock = vi.fn();
-  beforeEach(() => {
-    fetchMock.mockReset();
-    vi.stubGlobal('fetch', fetchMock);
-    localStorage.clear();
-    TestBed.configureTestingModule({});
-    fetchMock.mockImplementation(async (url: string, init: RequestInit = {}) => {
-      const key = `${init.method ?? 'GET'} ${url.replace(GRADUALHQ, '')}`;
-      if (key === 'GET /users/me') return json(me);
-      if (key === 'GET /organizations') return json(orgs);
-      if (key === 'POST /auth/login') return json({ user: me });
-      if (key.startsWith('GET /apps/menu')) return json({ apps: [{ key: 'gradualhq-kanban', apiBaseUrl: 'http://kanban.test/api/v1' }, { key: 'sinapi' }] });
-      if (key === 'POST /auth/app-token') return json({ token: `tok-${JSON.parse(String(init.body)).appKey}`, expiresAt: inMinutes(15), orgSlug: 'acme' });
-      return failure('no', 404);
+    route({
+      'POST /auth/login': () => json({ ...sessionBody('t0'), expiresIn: 30 }),
+      'POST /auth/refresh': () => json(sessionBody(`t${++n}`)),
     });
-  });
-  afterEach(() => vi.unstubAllGlobals());
-
-  it('getTokenFor pide un token acotado para OTRA app y lo cachea por app', async () => {
-    const session = TestBed.inject(StandaloneSession);
-    await session.login('ana@example.com', 'secreto');
-    expect(await session.getTokenFor('gradualhq-kanban')).toBe('tok-gradualhq-kanban');
-    expect(await session.getTokenFor('gradualhq-kanban')).toBe('tok-gradualhq-kanban');
-    expect(await session.getToken()).toBe('tok-gradualhq-habitu');
-    expect(fetchMock.mock.calls.filter(([u]) => String(u).endsWith('/auth/app-token'))).toHaveLength(2);
+    await session.login('a@b.co', 'x'.repeat(12));
+    expect(await session.getToken()).toBe('t1');
+    expect(await session.getToken()).toBe('t1');
+    expect(count('POST /auth/refresh')).toBe(1);
   });
 
-  it('apiBaseUrlOf conoce las apps instaladas que tienen API; el resto, null', async () => {
-    const session = TestBed.inject(StandaloneSession);
-    await session.login('ana@example.com', 'secreto');
-    expect(session.apiBaseUrlOf('gradualhq-kanban')).toBe('http://kanban.test/api/v1');
-    expect(session.apiBaseUrlOf('sinapi')).toBeNull();
-    expect(session.apiBaseUrlOf('desconocida')).toBeNull();
+  it('peticiones simultáneas con el token caducado comparten UNA sola renovación (el refresh rota en cada uso)', async () => {
+    route({ 'POST /auth/login': () => json({ ...sessionBody('t0'), expiresIn: 1 }), 'POST /auth/refresh': () => json(sessionBody('nuevo')) });
+    await session.login('a@b.co', 'x'.repeat(12));
+    const tokens = await Promise.all([session.getToken(), session.getToken(), session.getToken()]);
+    expect(tokens).toEqual(['nuevo', 'nuevo', 'nuevo']);
+    expect(count('POST /auth/refresh')).toBe(1);
+  });
+
+  it('ante un 401 con token se renueva y se reintenta una sola vez', async () => {
+    let first = true;
+    route({
+      'POST /auth/login': () => json(sessionBody('viejo')),
+      'POST /auth/refresh': () => json(sessionBody('fresco')),
+      'GET /auth/preferences': () => (first ? ((first = false), failure('caducado', 401)) : json({ theme: 'dark' })),
+    });
+    await session.login('a@b.co', 'x'.repeat(12));
+    expect(await session.request('/auth/preferences', { auth: true })).toEqual({ theme: 'dark' });
+    expect(count('GET /auth/preferences')).toBe(2);
+    expect(count('POST /auth/refresh')).toBe(1);
+  });
+
+  it('si la renovación falla la sesión se cierra y el error llega al llamante', async () => {
+    route({ 'POST /auth/login': () => json({ ...sessionBody('viejo'), expiresIn: 1 }), 'POST /auth/refresh': () => failure('Sesión no válida', 401) });
+    await session.login('a@b.co', 'x'.repeat(12));
+    await expect(session.getToken()).rejects.toMatchObject({ code: 'SESSION_EXPIRED' });
+    expect(session.isAuthenticated()).toBe(false);
+  });
+
+  it('selectAccount cambia de cuenta con el servidor, recuerda la elección y cambia el rol', async () => {
+    route({
+      'POST /auth/login': () => json(sessionBody()),
+      'POST /auth/switch-account': (init) => json({ accessToken: 'tok-2', expiresIn: 900, activeAccountId: JSON.parse(String(init.body)).accountId, user: user() }),
+    });
+    await session.login('a@b.co', 'x'.repeat(12));
+    await session.selectAccount('acc-2');
+    expect(session.orgSlug).toBe('acc-2');
+    expect(session.role).toBe('viewer');
+    expect(await session.getToken()).toBe('tok-2');
+    expect(localStorage.getItem('aghhabitu.account')).toBe('acc-2');
+    await session.selectAccount('acc-2');
+    expect(count('POST /auth/switch-account')).toBe(1);
+  });
+
+  it('logout avisa al servidor y limpia la sesión aunque falle', async () => {
+    route({ 'POST /auth/login': () => json(sessionBody()), 'POST /auth/logout': () => failure('error', 500) });
+    await session.login('a@b.co', 'x'.repeat(12));
+    await expect(session.logout()).rejects.toBeInstanceOf(AuthError);
+    expect(session.isAuthenticated()).toBe(false);
+  });
+
+  it('registro, confirmación, olvido y restablecimiento llaman a sus rutas con el cuerpo esperado', async () => {
+    route({
+      'POST /auth/register': () => json({ message: 'ok' }, 202),
+      'POST /auth/verify-email': () => json({ verified: true }),
+      'POST /auth/forgot-password': () => json({}, 202),
+      'POST /auth/reset-password': () => json({ reset: true }),
+    });
+    await session.register({ email: 'a@b.co', password: 'x'.repeat(12), displayName: 'Ana' });
+    await session.verifyEmail('tok');
+    await session.forgotPassword('a@b.co');
+    await session.resetPassword('tok', 'y'.repeat(12));
+    const bodies = fetchMock.mock.calls.map(([, init]) => JSON.parse(init.body));
+    expect(bodies[0]).toEqual({ email: 'a@b.co', password: 'x'.repeat(12), displayName: 'Ana', acceptTerms: true });
+    expect(bodies[1]).toEqual({ token: 'tok' });
+    expect(bodies[3]).toEqual({ token: 'tok', password: 'y'.repeat(12) });
   });
 });
 
@@ -200,17 +196,10 @@ describe('ConfigService', () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it('lee config.json y quita barras finales', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ gradualhqApiUrl: 'https://api.acme.io/api/v1/', apiUrl: 'https://docs.acme.io/api/v1//' }))));
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ apiUrl: 'https://docs.acme.io/api/v1//' }))));
     const config = TestBed.inject(ConfigService);
     await config.load();
-    expect(config.config()).toMatchObject({ gradualhqApiUrl: 'https://api.acme.io/api/v1', apiUrl: 'https://docs.acme.io/api/v1', googleClientId: '' });
-  });
-
-  it('expone el googleClientId de config.json', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ googleClientId: 'cliente.apps.googleusercontent.com' }))));
-    const config = TestBed.inject(ConfigService);
-    await config.load();
-    expect(config.config().googleClientId).toBe('cliente.apps.googleusercontent.com');
+    expect(config.config()).toEqual({ apiUrl: 'https://docs.acme.io/api/v1', appKey: 'gradualhq-habitu' });
   });
 
   it('si falta o falla config.json usa los valores por defecto', async () => {
@@ -219,98 +208,13 @@ describe('ConfigService', () => {
     }));
     const config = TestBed.inject(ConfigService);
     await config.load();
-    expect(config.config().appKey).toBe('gradualhq-habitu');
+    expect(config.config().apiUrl).toBe('http://localhost:3003/api/v1');
   });
-  it('H-5: las claves anteriores al renombrado (flowbaseApiUrl) ya no se leen', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ flowbaseApiUrl: 'https://api.acme.io/api/v1/' }))));
+
+  it('las claves del host (gradualhqApiUrl, googleClientId) ya no se leen', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ gradualhqApiUrl: 'https://x/api/v1', googleClientId: 'x' }))));
     const config = TestBed.inject(ConfigService);
     await config.load();
-    expect(config.config().gradualhqApiUrl).toBe('http://localhost:3000/api/v1');
-  });
-});
-describe('StandaloneSession: renovación de la sesión de GradualHQ', () => {
-  const fetchMock = vi.fn();
-  let session: StandaloneSession;
-  const count = (key: string) =>
-    fetchMock.mock.calls.filter(([url, init]) => `${init?.method ?? 'GET'} ${String(url).replace(GRADUALHQ, '')}` === key).length;
-
-  beforeEach(() => {
-    fetchMock.mockReset();
-    vi.stubGlobal('fetch', fetchMock);
-    localStorage.clear();
-    TestBed.configureTestingModule({});
-    session = TestBed.inject(StandaloneSession);
-  });
-  afterEach(() => vi.unstubAllGlobals());
-
-  /** Simula la cookie de acceso caducada: todo responde 401 hasta que /auth/refresh tiene éxito. */
-  const expiredSession = (refresh: () => Response = () => json({})) => {
-    let renewed = false;
-    fetchMock.mockImplementation(async (url: string, init: RequestInit = {}) => {
-      const key = `${init.method ?? 'GET'} ${url.replace(GRADUALHQ, '')}`;
-      if (key === 'POST /auth/refresh') {
-        const response = refresh();
-        renewed = response.ok;
-        return response;
-      }
-      if (!renewed) return failure('Sesión caducada', 401);
-      if (key === 'GET /users/me') return json(me);
-      if (key === 'GET /organizations') return json(orgs);
-      if (key.startsWith('GET /apps/menu')) return json({ apps: [] });
-      if (key === 'POST /auth/app-token') return json({ token: 'renovado', expiresAt: inMinutes(15), orgSlug: 'acme' });
-      return failure('no encontrado', 404);
-    });
-  };
-
-  it('restore() con la cookie de acceso caducada renueva con /auth/refresh y entra sin pedir login', async () => {
-    expiredSession();
-    await session.restore();
-
-    expect(session.isAuthenticated()).toBe(true);
-    expect(count('POST /auth/refresh')).toBe(1);
-    const refreshCall = fetchMock.mock.calls.find(([url]) => String(url).endsWith('/auth/refresh'));
-    expect(refreshCall![1].credentials).toBe('include');
-  });
-
-  it('varias peticiones concurrentes con 401 provocan UNA sola renovación', async () => {
-    expiredSession();
-    await Promise.all([session.restore(), session.restore(), session.restore()]);
-
-    expect(count('POST /auth/refresh')).toBe(1);
-    expect(session.isAuthenticated()).toBe(true);
-  });
-
-  it('si la renovación falla queda anónimo, sin bucles de refresco', async () => {
-    expiredSession(() => failure('Refresco inválido', 401));
-    await session.restore();
-
-    expect(session.isAuthenticated()).toBe(false);
-    expect(session.restored()).toBe(true);
-    expect(count('POST /auth/refresh')).toBe(1);
-  });
-
-  it('el token de la app se pide de nuevo tras renovar la sesión caducada', async () => {
-    expiredSession();
-    await session.restore();
-    fetchMock.mockClear();
-    let first = true;
-    const previous = fetchMock.getMockImplementation()!;
-    fetchMock.mockImplementation(async (url: string, init: RequestInit = {}) => {
-      if (String(url).endsWith('/auth/app-token') && first) {
-        first = false;
-        return failure('Sesión caducada', 401);
-      }
-      return previous(url, init);
-    });
-
-    await expect(session.getToken()).resolves.toBe('renovado');
-    expect(count('POST /auth/refresh')).toBe(1);
-    expect(count('POST /auth/app-token')).toBe(2);
-  });
-
-  it('un 401 de login (credenciales) no intenta renovar la sesión', async () => {
-    expiredSession();
-    await expect(session.login('ana@example.com', 'mala')).rejects.toMatchObject({ status: 401 });
-    expect(count('POST /auth/refresh')).toBe(0);
+    expect(Object.keys(config.config()).sort()).toEqual(['apiUrl', 'appKey']);
   });
 });

@@ -73,7 +73,7 @@ export class ApiManualService {
       curl: curlOf(doc),
     }));
     return {
-      title: 'Manual de la API de GradualHQ Habitu',
+      title: 'Manual de la API de AGHHabitu',
       summary: 'Guía para programadores que integran una aplicación con Habitu. Sin secretos: todo lo sensible son marcadores entre < >.',
       sections: SECTIONS,
       endpoints,

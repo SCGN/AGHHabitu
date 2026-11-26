@@ -2,7 +2,21 @@
   "version": "0.2.0",
   "configurations": [
     {
-      "name": "GradualHQ Habitu: Chrome",
+      "name": "AGHHabitu: servidores + navegador normal (acceso con Google)",
+      "type": "node",
+      "request": "launch",
+      "program": "${workspaceFolder}/.vscode/open-browser.js",
+      "args": [
+        "http://localhost:4203"
+      ],
+      "console": "internalConsole",
+      "skipFiles": [
+        "<node_internals>/**"
+      ],
+      "preLaunchTask": "dev: full stack"
+    },
+    {
+      "name": "AGHHabitu: Chrome",
       "type": "chrome",
       "request": "launch",
       "url": "http://localhost:4203",
@@ -11,7 +25,7 @@
       "preLaunchTask": "dev: full stack"
     },
     {
-      "name": "GradualHQ Habitu: Brave",
+      "name": "AGHHabitu: Brave",
       "type": "chrome",
       "request": "launch",
       "runtimeExecutable": "C:\\Program Files\\BraveSoftware\\Brave-Browser\\Application\\brave.exe",

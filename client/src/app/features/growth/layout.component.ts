@@ -16,7 +16,7 @@ import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
       <a routerLink="journal" routerLinkActive="active">Diario</a>
       <a routerLink="wins" routerLinkActive="active">Logros</a>
       <a routerLink="ranking" routerLinkActive="active">Ranking</a>
-      @if (owner()) { <a routerLink="settings" routerLinkActive="active">Ajustes</a> }
+      @if (owner()) { <a routerLink="ajustes/manual-api" routerLinkActive="active">Manual de la API</a> }
     </nav>
     <router-outlet />
   `,

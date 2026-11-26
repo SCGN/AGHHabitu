@@ -9,7 +9,7 @@ import { ApiManualComponent } from './api-manual.component';
 import { SettingsComponent } from './settings.component';
 
 const manual: ApiManual = {
-  title: 'Manual de la API de GradualHQ Habitu',
+  title: 'Manual de la API de AGHHabitu',
   summary: 'Guía',
   sections: [{ id: 'que-es', title: '1. Qué es Habitu', paragraphs: ['Usa `Authorization` en cada llamada.'], steps: ['Paso uno'] }],
   endpoints: [
@@ -55,13 +55,13 @@ describe('Ajustes y manual de la API (solo propietario)', () => {
     }
   });
 
-  it('el enlace «Ajustes» del menú solo aparece para el propietario', () => {
+  it('el enlace «Manual de la API» del menú solo aparece para el propietario', () => {
     const owner = mount(LayoutComponent, 'owner');
-    expect(text(owner)).toContain('Ajustes');
+    expect(text(owner)).toContain('Manual de la API');
     TestBed.resetTestingModule();
     for (const role of ['admin', 'member']) {
       const other = mount(LayoutComponent, role);
-      expect(text(other)).not.toContain('Ajustes');
+      expect(text(other)).not.toContain('Manual de la API');
       TestBed.resetTestingModule();
     }
   });
@@ -78,7 +78,7 @@ describe('Ajustes y manual de la API (solo propietario)', () => {
     const fixture = mount(ApiManualComponent, 'owner');
     await flush(fixture);
     expect(api.apiManual).toHaveBeenCalledOnce();
-    expect(text(fixture)).toContain('Manual de la API de GradualHQ Habitu');
+    expect(text(fixture)).toContain('Manual de la API de AGHHabitu');
     expect(text(fixture)).toContain('Lista las áreas');
     expect(fixture.nativeElement.querySelector('code')?.textContent).toBe('Authorization');
     expect(fixture.nativeElement.querySelectorAll('button[aria-label^="Copiar"]').length).toBeGreaterThan(0);

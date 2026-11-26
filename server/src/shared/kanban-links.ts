@@ -5,7 +5,7 @@ import type { Actor } from './actor';
 import { filterVisible, projectRef } from './resource-access';
 
 /**
- * Enlaces con las tarjetas de GradualHQ Kanban. NINGUNA función lanza: si Kanban no está instalado o no responde, Habitu
+ * Enlaces con las tarjetas de AGHKanban. NINGUNA función lanza: si Kanban no está instalado o no responde, Habitu
  * degrada (usa el último valor conocido) en vez de fallar. Las tarjetas se consultan por la ruta interna firmada de Kanban.
  */
 

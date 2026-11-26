@@ -10,7 +10,6 @@ export function createStandaloneKit(): SatelliteKit {
     authenticate: async () => {
       throw new Error('El kit sin host no autentica: lo hace la identidad propia');
     },
-    requireOrg: async () => undefined,
     access: {
       resolve: async () => 'none',
       direct: noRules,

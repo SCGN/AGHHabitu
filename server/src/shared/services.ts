@@ -4,6 +4,7 @@ import {
   bearerToken,
   cachedProjection,
   claimedIssuer,
+  createRequireOrg,
   createSatelliteKit,
   createStandaloneKit,
   remoteJwks,
@@ -33,7 +34,7 @@ import type { Mailer } from '../modules/iam/mailer';
 import type { AppTokenClaims } from '../platform/contracts';
 import { prisma } from './prisma';
 
-/** GradualHQ Kanban visto desde Habitu: comandos y consultas a través del relay del host. Todas pueden fallar; quien llama degrada. */
+/** AGHKanban visto desde Habitu: comandos y consultas a través del relay del host. Todas pueden fallar; quien llama degrada. */
 export interface KanbanPeer {
   cardStates(request: CardStateRequest): Promise<CardStateResponse>;
   actionSync(request: CardActionSyncRequest): Promise<CardActionSyncResponse>;
@@ -139,7 +140,7 @@ export function createServices(overrides: ServiceOverrides = {}): Services {
     if (!hostKit) throw new UnauthorizedError(token ? 'Token JWT inválido o malformado' : 'Se requiere un token de autenticación en el header Authorization: Bearer <token>', token ? 'TOKEN_INVALID' : undefined);
     return hostKit.authenticate(request);
   }
-  const kit: SatelliteKit = { ...(hostKit ?? createStandaloneKit()), authenticate };
+  const kit: SatelliteKit = { ...(hostKit ?? createStandaloneKit()), authenticate, requireOrg: createRequireOrg() };
 
   return {
     kit,

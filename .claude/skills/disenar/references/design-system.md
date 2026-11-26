@@ -1,6 +1,6 @@
 # Sistema de diseño GradualHQ (clientes Angular)
 
-Fuente de verdad: `client/src/styles.scss` de cada app. Los tokens y las clases base son idénticos en GradualHQ, GradualHQ Kanban, GradualHQ Habitu y GradualHQ Document; el host añade clases propias (launcher, menú, auth-logo, password-input, roles-matrix). Si esta guía y el código discrepan, manda el código y se actualiza esta guía.
+Fuente de verdad: `client/src/styles.scss` de cada app. Los tokens y las clases base son idénticos en GradualHQ, AGHKanban, AGHHabitu y AGHDocument; el host añade clases propias (launcher, menú, auth-logo, password-input, roles-matrix). Si esta guía y el código discrepan, manda el código y se actualiza esta guía.
 
 ## Tokens (`:root`, modo claro / oscuro vía `prefers-color-scheme`)
 | Token | Uso |

@@ -1,20 +1,22 @@
 {
-  "name": "gradualhq-habitu-server",
+  "name": "agh-habitu-server",
   "version": "1.0.0",
   "engines": {
     "node": "^22.22.3 || ^24.15.0 || >=26.0.0"
   },
-  "description": "GradualHQ Habitu: áreas de vida, objetivos, hábitos, diario, logros y XP (API)",
+  "description": "AGHHabitu: áreas de vida, objetivos, hábitos, diario, logros y XP (API)",
   "main": "dist/server.js",
   "private": true,
   "scripts": {
     "build": "prisma generate && tsc",
     "start": "node dist/server.js",
     "dev": "tsx watch src/server.ts",
+    "dev:run": "tsx watch src/server.ts",
     "typecheck": "tsc --noEmit",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
-    "test": "tsx --test --test-concurrency=1 \"src/**/*.test.ts\""
+    "test": "tsx --test --test-concurrency=1 \"src/**/*.test.ts\"",
+    "predev": "node scripts/prisma-generate-if-needed.mjs"
   },
   "dependencies": {
     "@fastify/cookie": "^9.4.0",

@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
 
-/** Raíz del modo AUTÓNOMO. Dentro de GradualHQ esta clase no se usa: el host monta las rutas de ./Routes. */
+/** Raíz de la aplicación: las rutas de acceso y las privadas cuelgan de app.routes.ts. */
 @Component({
   selector: 'app-root',
   imports: [RouterOutlet],

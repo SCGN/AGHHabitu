@@ -1,6 +1,6 @@
 ---
 name: disenar
-description: Diseña y maqueta pantallas y componentes de los clientes Angular de GradualHQ (host GradualHQ y satélites GradualHQ Kanban, GradualHQ Habitu, GradualHQ Document) con el sistema de diseño compartido. Usar cuando se cree o rediseñe UI (layout, estilos, estados, responsive, modo oscuro, accesibilidad) o se revise que una pantalla cumple el sistema de diseño.
+description: Diseña y maqueta pantallas y componentes de los clientes Angular de GradualHQ (host GradualHQ y satélites AGHKanban, AGHHabitu, AGHDocument) con el sistema de diseño compartido. Usar cuando se cree o rediseñe UI (layout, estilos, estados, responsive, modo oscuro, accesibilidad) o se revise que una pantalla cumple el sistema de diseño.
 argument-hint: "[pantalla o componente] [objetivo visual o fase del plan]"
 allowed-tools: Read, Write, Edit, Grep, Glob, Bash
 ---

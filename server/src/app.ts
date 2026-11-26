@@ -69,7 +69,7 @@ export async function buildApp(overrides: ServiceOverrides = {}): Promise<Fastif
   });
 
   // Health check para AGHFailover: cada backend responde con su propio nombre.
-  app.get('/health', async () => ({ status: 'ok', app: 'GradualHQ Habitu', key: config.FAILOVER_APP_KEY }));
+  app.get('/health', async () => ({ status: 'ok', app: 'AGHHabitu', key: config.FAILOVER_APP_KEY }));
   app.get('/api/health', async (_request, reply) => {
     try {
       await prisma.$queryRaw`SELECT 1`;

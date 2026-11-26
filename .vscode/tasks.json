@@ -4,13 +4,24 @@
     {
       "label": "server: dev",
       "type": "shell",
-      "command": "npm run dev",
-      "options": { "cwd": "${workspaceFolder}/server" },
+      "command": "node scripts/prisma-generate-if-needed.mjs; npm run dev:run",
+      "options": {
+        "cwd": "${workspaceFolder}/server"
+      },
       "isBackground": true,
-      "presentation": { "reveal": "always", "panel": "dedicated", "group": "flowhabitu" },
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated",
+        "group": "flowhabitu"
+      },
       "problemMatcher": {
         "owner": "flowhabitu-server",
-        "pattern": { "regexp": "^__no_problems__(.)$", "file": 1, "location": 1, "message": 1 },
+        "pattern": {
+          "regexp": "^__no_problems__(.)$",
+          "file": 1,
+          "location": 1,
+          "message": 1
+        },
         "background": {
           "activeOnStart": true,
           "beginsPattern": "Sincronizando migraciones",
@@ -22,12 +33,23 @@
       "label": "client: start",
       "type": "shell",
       "command": "npm start",
-      "options": { "cwd": "${workspaceFolder}/client" },
+      "options": {
+        "cwd": "${workspaceFolder}/client"
+      },
       "isBackground": true,
-      "presentation": { "reveal": "always", "panel": "dedicated", "group": "flowhabitu" },
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated",
+        "group": "flowhabitu"
+      },
       "problemMatcher": {
         "owner": "flowhabitu-client",
-        "pattern": { "regexp": "^__no_problems__(.)$", "file": 1, "location": 1, "message": 1 },
+        "pattern": {
+          "regexp": "^__no_problems__(.)$",
+          "file": 1,
+          "location": 1,
+          "message": 1
+        },
         "background": {
           "activeOnStart": true,
           "beginsPattern": "Generating|Building|Compiling",
@@ -39,20 +61,41 @@
       "label": "free ports",
       "type": "shell",
       "command": "powershell",
-      "args": ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "${workspaceFolder}/.vscode/free-ports.ps1"],
-      "presentation": { "reveal": "silent", "panel": "shared", "group": "flowhabitu" },
+      "args": [
+        "-NoProfile",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        "${workspaceFolder}/.vscode/free-ports.ps1"
+      ],
+      "presentation": {
+        "reveal": "silent",
+        "panel": "shared",
+        "group": "flowhabitu"
+      },
       "problemMatcher": []
     },
     {
       "label": "scgnstorage: dev",
       "type": "shell",
       "command": "go run ./cmd/server",
-      "options": { "cwd": "D:/Desarrollo/Dart/SCGNStorage/SCGNStorage/backend" },
+      "options": {
+        "cwd": "D:/Desarrollo/Dart/SCGNStorage/SCGNStorage/backend"
+      },
       "isBackground": true,
-      "presentation": { "reveal": "always", "panel": "dedicated", "group": "flowhabitu" },
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated",
+        "group": "flowhabitu"
+      },
       "problemMatcher": {
         "owner": "scgnstorage-server",
-        "pattern": { "regexp": "^__no_problems__(.)$", "file": 1, "location": 1, "message": 1 },
+        "pattern": {
+          "regexp": "^__no_problems__(.)$",
+          "file": 1,
+          "location": 1,
+          "message": 1
+        },
         "background": {
           "activeOnStart": true,
           "beginsPattern": "Iniciando",
@@ -64,12 +107,23 @@
       "label": "host-server: dev",
       "type": "shell",
       "command": "npm run dev",
-      "options": { "cwd": "${workspaceFolder}/../GradualHQ/server" },
+      "options": {
+        "cwd": "${workspaceFolder}/../GradualHQ/server"
+      },
       "isBackground": true,
-      "presentation": { "reveal": "always", "panel": "dedicated", "group": "flowhabitu" },
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated",
+        "group": "flowhabitu"
+      },
       "problemMatcher": {
         "owner": "gradualhq-host-server",
-        "pattern": { "regexp": "^__no_problems__(.)$", "file": 1, "location": 1, "message": 1 },
+        "pattern": {
+          "regexp": "^__no_problems__(.)$",
+          "file": 1,
+          "location": 1,
+          "message": 1
+        },
         "background": {
           "activeOnStart": true,
           "beginsPattern": "Sincronizando|Iniciando|Server",
@@ -79,13 +133,20 @@
     },
     {
       "label": "dev: start servers",
-      "dependsOn": ["host-server: dev", "server: dev", "client: start"],
+      "dependsOn": [
+        "host-server: dev",
+        "server: dev",
+        "client: start"
+      ],
       "dependsOrder": "parallel",
       "problemMatcher": []
     },
     {
       "label": "dev: full stack",
-      "dependsOn": ["free ports", "dev: start servers"],
+      "dependsOn": [
+        "free ports",
+        "dev: start servers"
+      ],
       "dependsOrder": "sequence",
       "problemMatcher": []
     }
