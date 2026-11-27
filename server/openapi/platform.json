@@ -1361,6 +1361,234 @@
         ],
         "additionalProperties": false
       },
+      "organizationUpserted": {
+        "type": "object",
+        "properties": {
+          "orgId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "name": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "orgId",
+          "name",
+          "slug"
+        ],
+        "additionalProperties": false
+      },
+      "organizationPurged": {
+        "type": "object",
+        "properties": {
+          "orgId": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "orgId"
+        ],
+        "additionalProperties": false
+      },
+      "memberUpserted": {
+        "type": "object",
+        "properties": {
+          "orgId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "userId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "fullName": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "orgId",
+          "userId",
+          "email",
+          "role"
+        ],
+        "additionalProperties": false
+      },
+      "memberRemoved": {
+        "type": "object",
+        "properties": {
+          "orgId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "userId": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "orgId",
+          "userId"
+        ],
+        "additionalProperties": false
+      },
+      "userPurged": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "userId"
+        ],
+        "additionalProperties": false
+      },
+      "settingsUpdated": {
+        "type": "object",
+        "properties": {
+          "appKey": {
+            "type": "string",
+            "minLength": 1
+          },
+          "settings": {
+            "type": "object",
+            "additionalProperties": {}
+          }
+        },
+        "required": [
+          "appKey",
+          "settings"
+        ],
+        "additionalProperties": false
+      },
+      "appHandoffResponse": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 20
+          },
+          "expiresAt": {
+            "type": "string"
+          },
+          "orgSlug": {
+            "type": "string",
+            "minLength": 1
+          },
+          "params": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          },
+          "launchUrl": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "code",
+          "expiresAt",
+          "orgSlug",
+          "params",
+          "launchUrl"
+        ],
+        "additionalProperties": false
+      },
+      "handoffRedeemRequest": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 20,
+            "maxLength": 200
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "additionalProperties": false
+      },
+      "handoffRedeemResponse": {
+        "type": "object",
+        "properties": {
+          "sub": {
+            "type": "string",
+            "minLength": 1
+          },
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "name": {
+            "type": "string"
+          },
+          "locale": {
+            "type": "string"
+          },
+          "org": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "slug": {
+                "type": "string",
+                "minLength": 1
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "slug",
+              "name"
+            ],
+            "additionalProperties": false
+          },
+          "role": {
+            "type": "string",
+            "minLength": 1
+          },
+          "caps": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "params": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "sub",
+          "email",
+          "org",
+          "role",
+          "caps",
+          "params"
+        ],
+        "additionalProperties": false
+      },
       "metricsSummary": {
         "type": "object",
         "properties": {
@@ -1578,6 +1806,21 @@
               "type"
             ],
             "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "gradualhq:handoff-request"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "additionalProperties": false
           }
         ]
       },
@@ -1673,6 +1916,48 @@
             "type": "number"
           },
           "available": {
+            "type": "boolean"
+          },
+          "launchParams": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z][A-Za-z0-9_.-]{0,39}$"
+                },
+                "source": {
+                  "type": "string",
+                  "enum": [
+                    "static",
+                    "org.id",
+                    "org.slug",
+                    "org.name",
+                    "user.id",
+                    "user.email",
+                    "user.name",
+                    "role",
+                    "locale"
+                  ]
+                },
+                "value": {
+                  "type": "string",
+                  "maxLength": 300
+                }
+              },
+              "required": [
+                "name",
+                "source"
+              ],
+              "additionalProperties": false
+            },
+            "maxItems": 20
+          },
+          "handoffEnabled": {
+            "type": "boolean"
+          },
+          "provisionEnabled": {
             "type": "boolean"
           }
         },
@@ -2071,6 +2356,77 @@
         }
       }
     },
+    "/internal/auth/handoff/redeem": {
+      "post": {
+        "summary": "Canjea un código de traspaso de sesión (un solo uso) emitido para la app que llama",
+        "security": [
+          {
+            "appSignatureV2": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/handoffRedeemRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/handoffRedeemResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Firma ausente, inválida, caducada o repetida"
+          },
+          "403": {
+            "description": "La app no está activada en la organización o no tiene permiso para la operación"
+          }
+        }
+      }
+    },
+    "/internal/apps/settings": {
+      "post": {
+        "summary": "Ajustes de la app que llama para una organización donde está activada",
+        "security": [
+          {
+            "appSignatureV2": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "settings": {
+                      "type": "object"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Firma ausente, inválida, caducada o repetida"
+          },
+          "403": {
+            "description": "La app no está activada en la organización o no tiene permiso para la operación"
+          }
+        }
+      }
+    },
     "/internal/events/publish": {
       "post": {
         "summary": "Publica un evento en el bus del host",
@@ -2178,6 +2534,60 @@
     "user.updated": {
       "payload": {
         "$ref": "#/components/schemas/userUpdated"
+      },
+      "publishers": [
+        "gradualhq"
+      ],
+      "subscribers": "all"
+    },
+    "organization.upserted": {
+      "payload": {
+        "$ref": "#/components/schemas/organizationUpserted"
+      },
+      "publishers": [
+        "gradualhq"
+      ],
+      "subscribers": "all"
+    },
+    "organization.purged": {
+      "payload": {
+        "$ref": "#/components/schemas/organizationPurged"
+      },
+      "publishers": [
+        "gradualhq"
+      ],
+      "subscribers": "all"
+    },
+    "member.upserted": {
+      "payload": {
+        "$ref": "#/components/schemas/memberUpserted"
+      },
+      "publishers": [
+        "gradualhq"
+      ],
+      "subscribers": "all"
+    },
+    "member.removed": {
+      "payload": {
+        "$ref": "#/components/schemas/memberRemoved"
+      },
+      "publishers": [
+        "gradualhq"
+      ],
+      "subscribers": "all"
+    },
+    "user.purged": {
+      "payload": {
+        "$ref": "#/components/schemas/userPurged"
+      },
+      "publishers": [
+        "gradualhq"
+      ],
+      "subscribers": "all"
+    },
+    "settings.updated": {
+      "payload": {
+        "$ref": "#/components/schemas/settingsUpdated"
       },
       "publishers": [
         "gradualhq"

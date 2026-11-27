@@ -208,6 +208,7 @@ export class GoogleButtonComponent extends FormPage {
       <form class="card auth-card" [formGroup]="form" (ngSubmit)="submit()">
         <h1>AGHHabitu</h1>
         <p class="muted">Inicia sesión</p>
+        @if (session.handoffError(); as notice) { <p class="error" role="alert">{{ notice }}</p> }
         <label class="field">Correo electrónico<input type="email" formControlName="email" autocomplete="username" /></label>
         <label class="field">Contraseña<input type="password" formControlName="password" autocomplete="current-password" /></label>
         <label class="check"><input type="checkbox" formControlName="remember" /> Recordarme en este dispositivo</label>
@@ -225,7 +226,7 @@ export class GoogleButtonComponent extends FormPage {
   `,
 })
 export class LoginComponent extends FormPage {
-  private readonly session = inject(IamSession);
+  protected readonly session = inject(IamSession);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   protected readonly form = inject(FormBuilder).nonNullable.group({

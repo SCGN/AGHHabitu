@@ -1,4 +1,5 @@
 {
   "apiUrl": "http://localhost:3003/api/v1",
-  "appKey": "gradualhq-habitu"
+  "appKey": "gradualhq-habitu",
+  "hostOrigin": "http://localhost:4200"
 }

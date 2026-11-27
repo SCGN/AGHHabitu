@@ -199,7 +199,7 @@ describe('ConfigService', () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ apiUrl: 'https://docs.acme.io/api/v1//' }))));
     const config = TestBed.inject(ConfigService);
     await config.load();
-    expect(config.config()).toEqual({ apiUrl: 'https://docs.acme.io/api/v1', appKey: 'gradualhq-habitu' });
+    expect(config.config()).toEqual({ apiUrl: 'https://docs.acme.io/api/v1', appKey: 'gradualhq-habitu', hostOrigin: 'http://localhost:4200' });
   });
 
   it('si falta o falla config.json usa los valores por defecto', async () => {
@@ -215,6 +215,66 @@ describe('ConfigService', () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ gradualhqApiUrl: 'https://x/api/v1', googleClientId: 'x' }))));
     const config = TestBed.inject(ConfigService);
     await config.load();
-    expect(Object.keys(config.config()).sort()).toEqual(['apiUrl', 'appKey']);
+    expect(Object.keys(config.config()).sort()).toEqual(['apiUrl', 'appKey', 'hostOrigin']);
+  });
+});
+
+describe('IamSession: traspaso de sesión desde GradualHQ', () => {
+  const fetchMock = vi.fn();
+  let session: IamSession;
+  const calls = () => fetchMock.mock.calls.map(([url, init]) => `${(init as RequestInit | undefined)?.method ?? 'GET'} ${String(url).replace(API, '')}`);
+  const withHandoff = (body: Record<string, unknown> = {}) => ({ ...sessionBody('tok-host', 'acc-2'), params: { mode: 'full' }, ...body });
+
+  beforeEach(() => {
+    fetchMock.mockReset();
+    vi.stubGlobal('fetch', fetchMock);
+    localStorage.clear();
+    history.replaceState(null, '', '/');
+    TestBed.configureTestingModule({});
+    session = TestBed.inject(IamSession);
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    history.replaceState(null, '', '/');
+  });
+
+  it('acceptHandoff canjea el código en el servidor, deja activa la organización del host y guarda los parámetros', async () => {
+    fetchMock.mockResolvedValue(json(withHandoff()));
+    localStorage.setItem('aghhabitu.account', 'acc-1');
+    await session.acceptHandoff('c'.repeat(30));
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(String(url)).toBe(`${API}/auth/host-handoff`);
+    expect(init.credentials).toBe('include');
+    expect(JSON.parse(init.body)).toEqual({ code: 'c'.repeat(30), remember: true });
+    expect(session.isAuthenticated()).toBe(true);
+    expect(session.orgSlug).toBe('acc-2');
+    expect(session.hostParams()).toEqual({ mode: 'full' });
+    expect(await session.getToken()).toBe('tok-host');
+  });
+
+  it('restore consume ?handoff= de la URL (no queda en el historial), entra sin login y no intenta renovar', async () => {
+    history.replaceState(null, '', '/?handoff=' + 'k'.repeat(30) + '&org=acme');
+    fetchMock.mockResolvedValue(json(withHandoff()));
+    await session.restore();
+    expect(location.search).toBe('?org=acme');
+    expect(calls()).toEqual(['POST /auth/host-handoff']);
+    expect(session.isAuthenticated()).toBe(true);
+    expect(session.restored()).toBe(true);
+  });
+
+  it('un código caducado deja el motivo visible y cae a la renovación normal', async () => {
+    history.replaceState(null, '', '/?handoff=' + 'z'.repeat(30));
+    localStorage.setItem('aghhabitu.session', '1');
+    fetchMock.mockImplementation(async (url: string) => (String(url).endsWith('/auth/host-handoff') ? failure('El enlace de acceso ha caducado', 401, 'HANDOFF_INVALID') : failure('sin sesión', 401)));
+    await session.restore();
+    expect(session.isAuthenticated()).toBe(false);
+    expect(session.handoffError()).toBe('El enlace de acceso ha caducado');
+    expect(session.restored()).toBe(true);
+  });
+
+  it('sin código ni sesión previa no se llama al servidor', async () => {
+    await session.restore();
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(session.handoffError()).toBeNull();
   });
 });

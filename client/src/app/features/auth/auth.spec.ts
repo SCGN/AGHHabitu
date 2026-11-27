@@ -38,6 +38,7 @@ const session = {
   reloadProfile: vi.fn(),
   restore: vi.fn(),
   restored: () => true,
+  handoffError: () => null,
   isAuthenticated: vi.fn(),
   accounts: signal([{ id: 'a1', name: 'Ana', role: 'admin', isPrimary: true }]),
   orgSlug: 'a1',

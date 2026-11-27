@@ -1,7 +1,7 @@
 import { createPrivateKey, createPublicKey, generateKeyPairSync, randomUUID, sign } from 'node:crypto';
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import { createLocalJWKSet, type JWTVerifyGetKey } from 'jose';
-import type { AccessLevel, ActivityInput, EventEnvelope, NotificationInput } from '../platform/contracts';
+import type { AccessLevel, ActivityInput, HandoffRedeemResponse, EventEnvelope, NotificationInput } from '../platform/contracts';
 import { errorHandler } from '../platform/error-handler';
 import { UnauthorizedError } from '../platform/errors';
 import { HOST_APP_ID, canonicalPath, readV2Headers, signedHeadersV2, verifyV2 } from '../platform/signature-v2';
@@ -104,6 +104,8 @@ export interface FakeHostState {
   users: Map<string, { id: string; email: string; fullName: string; avatarUrl?: string | null }>;
   /** orgId|teamId → equipo. */
   teams: Map<string, { id: string; name: string }>;
+  /** Códigos de traspaso de sesión que el host canjeará (un solo uso). */
+  handoffs: Map<string, HandoffRedeemResponse>;
   activities: ActivityInput[];
   notifications: NotificationInput[];
   /** Eventos publicados por la app en el bus. */
@@ -136,6 +138,7 @@ export function createFakeHost(appKey: string, secret: string = TEST_APP_SECRET)
     projects: new Map(),
     users: new Map(),
     teams: new Map(),
+    handoffs: new Map(),
     activities: [],
     notifications: [],
     published: [],
@@ -178,6 +181,12 @@ export function createFakeHost(appKey: string, secret: string = TEST_APP_SECRET)
     '/internal/notifications': async (body) => {
       state.notifications.push(body as unknown as NotificationInput);
       return { created: (body['recipientIds'] as string[]).length };
+    },
+    '/internal/auth/handoff/redeem': async (body) => {
+      const claims = state.handoffs.get(body['code'] as string);
+      if (!claims) throw new UnauthorizedError('Código de traspaso no válido o caducado', 'HANDOFF_INVALID');
+      state.handoffs.delete(body['code'] as string);
+      return claims;
     },
     '/internal/events/publish': async (body) => {
       state.published.push(body as unknown as EventEnvelope);

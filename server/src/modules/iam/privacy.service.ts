@@ -72,6 +72,24 @@ export function createPrivacyService(deps: PrivacyDeps) {
       return { purgeAfter: new Date(at.getTime() + DELETION_GRACE_DAYS * DAY_MS) };
     },
 
+    /**
+     * Borrado inmediato por orden del host (RGPD): sin plazo de gracia. Las cuentas que creó pasan a otro miembro activo o, si no hay
+     * ninguno, se eliminan con sus datos; después se borra el usuario y se anonimiza su rastro en esta app.
+     */
+    async purgeNow(userId: string): Promise<void> {
+      if (!(await prisma.iamUser.findUnique({ where: { Id: userId }, select: { Id: true } }))) return;
+      await prisma.$transaction(async (tx) => {
+        for (const account of await tx.iamAccount.findMany({ where: { CreatedBy: userId }, select: { Id: true } })) {
+          const heir = await tx.iamAccountMember.findFirst({ where: { AccountId: account.Id, UserId: { not: userId }, RemovedAt: null }, orderBy: { JoinedAt: 'asc' } });
+          if (heir) await tx.iamAccount.update({ where: { Id: account.Id }, data: { CreatedBy: heir.UserId } });
+          else await tx.iamAccount.delete({ where: { Id: account.Id } });
+        }
+        await tx.iamEvent.deleteMany({ where: { UserId: userId } });
+        await tx.iamUser.delete({ where: { Id: userId } });
+      });
+      await deps.anonymizeProjection?.(userId);
+    },
+
     /** Borrado físico de las bajas cuyo plazo venció. Devuelve cuántos usuarios se eliminaron. */
     async purgeExpired(): Promise<number> {
       const due = await prisma.iamUser.findMany({ where: { DeletedAt: { lte: new Date(now().getTime() - DELETION_GRACE_DAYS * DAY_MS) } }, select: { Id: true } });

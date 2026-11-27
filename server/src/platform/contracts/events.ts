@@ -76,6 +76,30 @@ export const projectUpsertedSchema = z.object({
 });
 
 /** Borrado físico del proyecto: las apps eliminan lo que cuelga de él. */
+/** Aprovisionamiento (host → apps con `provisionEnabled`): la organización cambió de nombre o dirección. */
+export const organizationUpsertedSchema = z.object({ orgId: idSchema, name: z.string(), slug: z.string() });
+
+/** Aprovisionamiento: la organización se eliminó; las apps cierran su cuenta local. */
+export const organizationPurgedSchema = z.object({ orgId: idSchema });
+
+/** Aprovisionamiento: alta o cambio de rol de un miembro (`role`: owner | admin | member | viewer, el de la organización del host). */
+export const memberUpsertedSchema = z.object({
+  orgId: idSchema,
+  userId: idSchema,
+  email: z.string().email(),
+  fullName: z.string().optional(),
+  role: z.string().min(1),
+});
+
+/** Aprovisionamiento: el usuario salió de la organización. */
+export const memberRemovedSchema = z.object({ orgId: idSchema, userId: idSchema });
+
+/** Aprovisionamiento (RGPD): el usuario se eliminó del host; cada app borra su cuenta y anonimiza su rastro. */
+export const userPurgedSchema = z.object({ userId: idSchema });
+
+/** Aprovisionamiento: el administrador cambió los ajustes de una app para la organización. */
+export const settingsUpdatedSchema = z.object({ appKey: z.string().min(1), settings: z.record(z.unknown()) });
+
 export const projectPurgedSchema = z.object({
   projectId: idSchema,
 });
@@ -90,6 +114,12 @@ export const EVENT_TYPES = {
   userUpdated: 'user.updated',
   projectUpserted: 'project.upserted',
   projectPurged: 'project.purged',
+  organizationUpserted: 'organization.upserted',
+  organizationPurged: 'organization.purged',
+  memberUpserted: 'member.upserted',
+  memberRemoved: 'member.removed',
+  userPurged: 'user.purged',
+  settingsUpdated: 'settings.updated',
 } as const;
 
 export type EventEnvelope = z.infer<typeof eventEnvelopeSchema>;

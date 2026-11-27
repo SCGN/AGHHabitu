@@ -65,6 +65,20 @@ function sessionMarker(value?: boolean): boolean {
   }
 }
 
+/** Lee y retira de la URL el código de traspaso (`?handoff=`): no debe quedar en el historial ni en los enlaces que se copien. */
+export function takeHandoffCode(): string | null {
+  try {
+    const url = new URL(window.location.href);
+    const code = url.searchParams.get('handoff');
+    if (!code) return null;
+    url.searchParams.delete('handoff');
+    window.history.replaceState(window.history.state, '', url.toString());
+    return code;
+  } catch {
+    return null;
+  }
+}
+
 function readStoredAccount(): string | null {
   try {
     return localStorage.getItem(ACCOUNT_KEY);
@@ -88,6 +102,10 @@ export class IamSession implements HabituSession {
   private readonly _profile = signal<Profile | null>(null);
   private readonly _accountId = signal<string | null>(null);
   readonly restored = signal(false);
+  /** Parámetros de lanzamiento que GradualHQ definió para esta app (Administración → Aplicaciones). */
+  readonly hostParams = signal<Record<string, string>>({});
+  /** Motivo por el que el traspaso de sesión desde GradualHQ no abrió sesión (para mostrarlo en la pantalla de acceso). */
+  readonly handoffError = signal<string | null>(null);
   readonly profile = this._profile.asReadonly();
   readonly accounts = computed(() => this._profile()?.accounts ?? []);
   readonly activeAccount = computed(() => this.accounts().find((a) => a.id === this._accountId()) ?? null);
@@ -139,6 +157,42 @@ export class IamSession implements HabituSession {
     if (wanted && wanted !== this._accountId() && payload.user.accounts.some((a) => a.id === wanted)) void this.selectAccount(wanted).catch(() => undefined);
   }
 
+  /** Abre la sesión con el código de un solo uso que GradualHQ entregó al navegador; el servidor lo canjea con el host. */
+  async acceptHandoff(code: string, remember = true): Promise<void> {
+    const payload = await this.request<SessionPayload & { params?: Record<string, string> }>('/auth/host-handoff', { method: 'POST', body: JSON.stringify({ code, remember }) });
+    try {
+      if (payload.activeAccountId) localStorage.setItem(ACCOUNT_KEY, payload.activeAccountId);
+    } catch {
+      // sin almacenamiento local: la cuenta activa es la que devuelve el servidor
+    }
+    this.apply(payload);
+    this.hostParams.set(payload.params ?? {});
+    this.handoffError.set(null);
+    if (!this.isAuthenticated()) throw new AuthError('La cuenta no pertenece a ninguna organización', 403);
+  }
+
+  /** Dentro del iframe de GradualHQ: pide un código nuevo al host (solo se acepta de su origen y de la ventana padre). */
+  private requestParentHandoff(): Promise<boolean> {
+    if (typeof window === 'undefined' || window.parent === window) return Promise.resolve(false);
+    const origin = this.config.config().hostOrigin;
+    return new Promise((resolve) => {
+      const finish = (ok: boolean) => {
+        window.removeEventListener('message', onMessage);
+        clearTimeout(timer);
+        resolve(ok);
+      };
+      const onMessage = (event: MessageEvent) => {
+        if (event.origin !== origin || event.source !== window.parent) return;
+        const data = event.data as { type?: string; code?: unknown } | null;
+        if (data?.type !== 'gradualhq:handoff' || typeof data.code !== 'string') return;
+        this.acceptHandoff(data.code).then(() => finish(true), () => finish(false));
+      };
+      const timer = setTimeout(() => finish(false), 5000);
+      window.addEventListener('message', onMessage);
+      window.parent.postMessage({ type: 'gradualhq:handoff-request' }, origin);
+    });
+  }
+
   private clear(): void {
     sessionMarker(false);
     this.accessToken = null;
@@ -152,6 +206,7 @@ export class IamSession implements HabituSession {
     this.renewing ??= fetch(`${this.apiBaseUrl}/auth/refresh`, { method: 'POST', credentials: 'include' })
       .then(async (response) => {
         if (!response.ok) {
+          if (await this.requestParentHandoff()) return true;
           this.clear();
           return false;
         }
@@ -166,7 +221,17 @@ export class IamSession implements HabituSession {
   /** ¿Hay ya una sesión (cookie de refresh válida)? Se llama al arrancar. */
   async restore(): Promise<void> {
     try {
+      const code = takeHandoffCode();
+      if (code) {
+        try {
+          await this.acceptHandoff(code);
+          return;
+        } catch (error) {
+          this.handoffError.set(error instanceof Error ? error.message : 'No se pudo abrir la sesión desde GradualHQ');
+        }
+      }
       if (sessionMarker()) await this.renewSession();
+      else await this.requestParentHandoff();
     } finally {
       this.restored.set(true);
     }

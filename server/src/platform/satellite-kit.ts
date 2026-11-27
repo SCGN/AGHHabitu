@@ -1,4 +1,5 @@
 import type { JWTVerifyGetKey } from 'jose';
+import { handoffRedeemResponseSchema } from './contracts/auth';
 import { isOrgAdminRole } from './contracts/capabilities';
 import {
   projectListResponseSchema,
@@ -49,6 +50,19 @@ export function createSatelliteKit(options: SatelliteKitOptions) {
     requireOrg: createRequireOrg(),
     access: createAccessClient({ host, cacheTtlMs: options.accessCacheTtlMs, onError: report }),
     events: createEventPublisher(host, { onError: report, ...options.events }),
+    settings: {
+      /** Ajustes de esta app para la organización, definidos por su administrador en GradualHQ ({} si no hay ninguno). */
+      async get(orgId: string): Promise<Record<string, unknown>> {
+        const raw = (await host.post('/internal/apps/settings', { orgId })) as { settings?: Record<string, unknown> };
+        return raw.settings ?? {};
+      },
+    },
+    /** Canjea el código de traspaso de sesión que el host entregó al navegador (ruta firmada, un solo uso). */
+    handoff: {
+      async redeem(code: string) {
+        return handoffRedeemResponseSchema.parse(await host.post('/internal/auth/handoff/redeem', { code }));
+      },
+    },
     /** Llamada a otra app a través del host (lista permitida y activación de ambas en la organización). */
     relay: <T>(targetApp: string, path: string, payload: { orgId: string }) => host.relay<T>(targetApp, path, payload),
     projects: {

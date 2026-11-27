@@ -19,4 +19,18 @@ export const appTokenClaimsSchema = z.object({
   exp: z.number().int(),
 });
 
+/** Canje del código de traspaso de sesión (un solo uso, 60 s) que el host entrega al navegador: el servidor de la app lo canjea firmando. */
+export const handoffRedeemRequestSchema = z.object({ code: z.string().min(20).max(200) });
+export const handoffRedeemResponseSchema = z.object({
+  sub: idSchema,
+  email: z.string().email(),
+  name: z.string().optional(),
+  locale: z.string().optional(),
+  org: z.object({ id: idSchema, slug: z.string().min(1), name: z.string() }),
+  role: z.string().min(1),
+  caps: z.array(z.string()),
+  params: z.record(z.string()),
+});
+
 export type AppTokenClaims = z.infer<typeof appTokenClaimsSchema>;
+export type HandoffRedeemResponse = z.infer<typeof handoffRedeemResponseSchema>;

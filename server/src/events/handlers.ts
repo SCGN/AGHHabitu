@@ -8,6 +8,7 @@ import {
   userUpdatedSchema,
 } from '../platform/contracts';
 import type { EventHandler } from '../platform';
+import { provisioningHandlers } from '../modules/iam/host-provisioning';
 import { WinService } from '../modules/wins/wins.service';
 import { WeeklyActionService } from '../modules/weekly-actions/weekly-actions.service';
 import { XpService } from '../modules/xp/xp.service';
@@ -21,6 +22,8 @@ export function progressPercent(archivedCount: number, pointsTarget: number | nu
 
 /** Eventos que esta app consume. Los manejadores son idempotentes (la entrega es "al menos una vez"). */
 export const eventHandlers: Record<string, EventHandler> = {
+  ...provisioningHandlers,
+
   [EVENT_TYPES.projectUpserted]: async (event) => {
     const project = projectUpsertedSchema.parse(event.payload);
     // Un evento no puede mutar la copia de otra organización: el orgId del payload debe coincidir con el del sobre.

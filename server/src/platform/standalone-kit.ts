@@ -20,6 +20,12 @@ export function createStandaloneKit(): SatelliteKit {
       clear: () => undefined,
       size: () => 0,
     },
+    settings: { get: async () => ({}) },
+    handoff: {
+      redeem: async () => {
+        throw new Error('Esta aplicación no tiene host: no hay traspaso de sesión');
+      },
+    },
     events: { publishInBackground: () => undefined, flush: async () => undefined },
     relay: async () => {
       throw new Error('Esta aplicación no tiene host: no hay llamadas a través de él');

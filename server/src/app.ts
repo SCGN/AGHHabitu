@@ -7,6 +7,7 @@ import { APP_KEY, config } from './config';
 import { createAccountsService } from './modules/iam/accounts.service';
 import { createGoogleVerifier } from './modules/iam/google';
 import { createGoogleAuthService } from './modules/iam/google-auth.service';
+import { createHostHandoffService } from './modules/iam/host-handoff.service';
 import { createIamService } from './modules/iam/iam.service';
 import { iamRoutes } from './modules/iam/iam.routes';
 import { consoleMailer } from './modules/iam/mailer';
@@ -109,6 +110,13 @@ export async function buildApp(overrides: ServiceOverrides = {}): Promise<Fastif
           }),
         }
       : undefined;
+  const hostHandoff = config.HOST_BASE_URL
+    ? createHostHandoffService({
+        prisma,
+        redeem: (code) => services.kit.handoff.redeem(code),
+        startSession: (userId, remember, context, options) => iamService.startSessionFor(userId, remember, context, options),
+      })
+    : undefined;
   /** Cabeceras de seguridad; las respuestas de acceso (sesión, tokens, datos personales) nunca se cachean. */
   app.addHook('onSend', async (request, reply) => {
     reply.header('x-content-type-options', 'nosniff').header('x-frame-options', 'DENY').header('referrer-policy', 'no-referrer');
@@ -126,7 +134,7 @@ export async function buildApp(overrides: ServiceOverrides = {}): Promise<Fastif
   setPrivacyService(privacyService);
   const accountsService = createAccountsService({ prisma, mailer, appUrl: config.IAM_APP_URL });
   await app.register(cookie);
-  await app.register(iamRoutes, { prefix: '/api/v1', service: iamService, google, accounts: accountsService, mfa: mfaService, privacy: privacyService, signer, audience: APP_KEY, secureCookies: config.NODE_ENV === 'production', rateLimitFactor: config.NODE_ENV === 'test' ? 1000 : 1 });
+  await app.register(iamRoutes, { prefix: '/api/v1', service: iamService, google, hostHandoff, accounts: accountsService, mfa: mfaService, privacy: privacyService, signer, audience: APP_KEY, secureCookies: config.NODE_ENV === 'production', rateLimitFactor: config.NODE_ENV === 'test' ? 1000 : 1 });
 
   registerCapabilityPolicy(app, { prefix: ORG_PREFIX, read: 'growth.view', rules: habituCapabilityRules });
   for (const routes of [apiManualRoutes, areaRoutes, areaSnapshotRoutes, goalRoutes, growthExportRoutes, habitRoutes, insightsRoutes, journalRoutes, projectRoutes, weeklyActionRoutes, winRoutes, xpRoutes]) {

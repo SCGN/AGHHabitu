@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { ServiceUnavailableError, UnauthorizedError } from '../../platform/errors';
 import { LOCALES, MEMBER_ROLES, NAV_POSITIONS, THEMES, UI_SCALES, type AccountsService } from './accounts.service';
 import type { GoogleAuthService } from './google-auth.service';
+import type { HostHandoffService } from './host-handoff.service';
 import { isMfaRequired, type IamService, type RequestContext, type SessionTokens } from './iam.service';
 import type { MfaService } from './mfa.service';
 import type { PrivacyService } from './privacy.service';
@@ -39,6 +40,7 @@ const profileBody = z.object({ displayName: z.string().trim().max(100) });
 const accountParams = z.object({ accountId: z.string().uuid() });
 const memberParams = accountParams.extend({ userId: z.string().uuid() });
 const invitationParams = accountParams.extend({ invitationId: z.string().uuid() });
+const handoffBody = z.object({ code: z.string().min(20).max(200), remember: z.boolean().default(true) });
 const googleBody = z.object({ code: z.string().min(10).max(2000), nonce: z.string().max(200).optional(), remember: z.boolean().default(true) });
 const reauthBody = z.object({ password });
 const roleBody = reauthBody.extend({ role: z.enum(MEMBER_ROLES) });
@@ -60,6 +62,8 @@ export interface IamRoutesOptions {
   secureCookies: boolean;
   /** Login con Google; sin él (no configurado) las rutas responden 503 GOOGLE_DISABLED. */
   google?: { clientId: string; service: GoogleAuthService };
+  /** Traspaso de sesión desde GradualHQ; sin host configurado las rutas responden 503 HANDOFF_DISABLED. */
+  hostHandoff?: HostHandoffService;
   /** Multiplica los límites por IP (los tests entran todos desde la misma). */
   rateLimitFactor?: number;
 }
@@ -125,6 +129,14 @@ export async function iamRoutes(app: FastifyInstance, options: IamRoutesOptions)
     const session = await options.google.service.login(body, context(request));
     setRefreshCookie(reply, session);
     return sessionBody(session);
+  });
+
+  app.post('/auth/host-handoff', strict(20), async (request, reply) => {
+    if (!options.hostHandoff) throw new ServiceUnavailableError('Esta aplicación no está conectada a GradualHQ', 'HANDOFF_DISABLED');
+    const body = handoffBody.parse(request.body);
+    const { session, params, orgId } = await options.hostHandoff.login(body, context(request));
+    setRefreshCookie(reply, session);
+    return { data: { ...sessionBody(session).data, params, orgId } };
   });
 
   app.post('/auth/login/mfa', strict(10), async (request, reply) => {

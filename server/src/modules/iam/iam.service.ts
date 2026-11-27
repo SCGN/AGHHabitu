@@ -298,10 +298,10 @@ export function createIamService(deps: IamDeps) {
 
     /** Segundo paso del login: el desafío firmado más un código TOTP o de recuperación. Tras 5 fallos en 10 minutos se bloquea. */
     /** Sesión para quien ya se ha identificado por otro medio (Google). */
-    async startSessionFor(userId: string, remember: boolean, context: RequestContext = {}): Promise<SessionTokens> {
+    async startSessionFor(userId: string, remember: boolean, context: RequestContext = {}, options: { method?: string; accountId?: string } = {}): Promise<SessionTokens> {
       await prisma.iamUser.update({ where: { Id: userId }, data: { LastLoginAt: now() } });
-      await audit('login_google', userId, context);
-      return openSession(userId, remember, context);
+      await audit(`login_${options.method ?? 'google'}`, userId, context);
+      return openSession(userId, remember, context, undefined, options.accountId);
     },
 
     async completeMfaLogin(challenge: string, code: string, context: RequestContext = {}): Promise<SessionTokens> {

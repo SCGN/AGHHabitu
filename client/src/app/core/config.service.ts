@@ -4,11 +4,14 @@ export interface HabituConfig {
   /** API de AGHHabitu (identidad y documentos). */
   apiUrl: string;
   appKey: string;
+  /** Origen de GradualHQ: el único que puede entregar un código de traspaso por postMessage cuando la app va dentro de su iframe. */
+  hostOrigin: string;
 }
 
 const DEFAULTS: HabituConfig = {
   apiUrl: 'http://localhost:3003/api/v1',
   appKey: 'gradualhq-habitu',
+  hostOrigin: 'http://localhost:4200',
 };
 
 const trim = (url: string) => url.replace(/\/+$/, '');
@@ -27,6 +30,7 @@ export class ConfigService {
       this._config.set({
         apiUrl: trim(typeof loaded.apiUrl === 'string' ? loaded.apiUrl : DEFAULTS.apiUrl),
         appKey: typeof loaded.appKey === 'string' ? loaded.appKey : DEFAULTS.appKey,
+        hostOrigin: typeof loaded.hostOrigin === 'string' ? trim(loaded.hostOrigin) : DEFAULTS.hostOrigin,
       });
     } catch {
       // Sin config.json se usan los valores por defecto.
