@@ -26,7 +26,8 @@ export const accountRoleOf = (hostRole: string): 'admin' | 'user' | 'viewer' => 
  * «Manda el host»: el usuario y la organización del host son la identidad de referencia. La cuenta local reutiliza **los mismos ids**
  * (usuario = `sub`, cuenta = id de la organización) para que los permisos, proyectos y eventos del host apunten a las mismas filas.
  * Se vincula por identidad `gradualhq` y, la primera vez, por el correo (el host ya lo ha verificado). Si ese correo tiene una cuenta
- * local con otro id no se mezclan: se avisa para resolverlo a mano, nunca se reasigna silenciosamente.
+ * local verificada con otro id se vincula a ella por identidad (conserva su id y sus datos; nunca se elimina). Si no está verificada no se
+ * vincula, para que nadie se adelante registrando el correo de otra persona.
  */
 export function createHostHandoffService(deps: HostHandoffDeps) {
   const { prisma } = deps;
@@ -51,9 +52,9 @@ export function createHostHandoffService(deps: HostHandoffDeps) {
     const emailNormalized = normalizeEmail(claims.email);
     const existing = await prisma.iamUser.findUnique({ where: { EmailNormalized: emailNormalized } });
     if (existing) {
-      if (existing.Id !== claims.sub) {
+      if (existing.Id !== claims.sub && !existing.EmailVerifiedAt) {
         throw new ConflictError(
-          'Ya existe en esta aplicación una cuenta con ese correo que no procede de GradualHQ. Elimínala o cambia su correo para poder vincularla.',
+          'Existe en esta aplicación una cuenta con ese correo sin verificar. Verifica su correo en la aplicación para poder vincularla.',
           'HANDOFF_ACCOUNT_CONFLICT',
         );
       }

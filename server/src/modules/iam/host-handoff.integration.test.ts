@@ -92,9 +92,18 @@ describe('traspaso de sesión desde GradualHQ (PostgreSQL real)', () => {
     assert.equal(await h.prisma.iamAccountMember.count({ where: { UserId: first.sub } }), 2);
   });
 
-  test('un usuario local con el mismo correo pero otro id NO se mezcla: 409 con instrucciones', async () => {
+  test('un usuario local verificado con el mismo correo pero otro id se vincula sin cambiar su id', async () => {
     const c = claims();
-    await h.prisma.iamUser.create({ data: { Email: c.email, EmailNormalized: c.email, DisplayName: 'Local', Status: 'active', EmailVerifiedAt: new Date() } });
+    const local = await h.prisma.iamUser.create({ data: { Email: c.email, EmailNormalized: c.email, DisplayName: 'Local', Status: 'active', EmailVerifiedAt: new Date() } });
+    assert.equal((await enter(offer(c))).statusCode, 200);
+    const identity = await h.prisma.iamUserIdentity.findUniqueOrThrow({ where: { Provider_ProviderSubject: { Provider: 'gradualhq', ProviderSubject: c.sub } } });
+    assert.equal(identity.UserId, local.Id);
+    assert.equal(await h.prisma.iamUser.count({ where: { EmailNormalized: c.email } }), 1);
+  });
+
+  test('un usuario local con el mismo correo SIN verificar y otro id no se vincula: 409', async () => {
+    const c = claims();
+    await h.prisma.iamUser.create({ data: { Email: c.email, EmailNormalized: c.email, DisplayName: 'Local', Status: 'active' } });
     const res = await enter(offer(c));
     assert.equal(res.statusCode, 409);
     assert.equal(res.json().error.code, 'HANDOFF_ACCOUNT_CONFLICT');
