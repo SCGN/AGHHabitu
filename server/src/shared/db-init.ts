@@ -40,6 +40,13 @@ export class DatabaseInitService {
     const client = new Client({ connectionString: maintenanceUrl.toString() });
     try {
       await client.connect();
+    } catch (err: any) {
+      // Los PostgreSQL gestionados (p. ej. Render) no dan acceso a la base "postgres": la base ya existe y migrate deploy lo confirma.
+      console.warn(`⚠️ Verificación de base de datos "${targetDbName}" omitida: ${err.message}`);
+      await client.end().catch(() => {});
+      return this.migrateSchema();
+    }
+    try {
       const checkRes = await client.query('SELECT 1 FROM pg_database WHERE datname = $1', [targetDbName]);
       if (checkRes.rowCount === 0) {
         // A-5: en producción una base inexistente es un error de configuración (p. ej. un nombre mal escrito),
@@ -58,6 +65,10 @@ export class DatabaseInitService {
       await client.end().catch(() => {});
     }
 
+    this.migrateSchema();
+  }
+
+  private static migrateSchema(): void {
     // 2. Sincronizar y actualizar tablas del esquema
     const serverRoot = this.getServerRoot();
     const prismaBin = path.join(serverRoot, 'node_modules', 'prisma', 'build', 'index.js');

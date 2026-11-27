@@ -1,0 +1,89 @@
+databases:
+  - name: agh-habitu-db
+    databaseName: agh_habitu
+    plan: basic-256mb
+    region: frankfurt
+
+services:
+  - type: web
+    name: agh-habitu-api
+    runtime: node
+    region: frankfurt
+    rootDir: server
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: 22.22.3
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        fromDatabase:
+          name: agh-habitu-db
+          property: connectionString
+      - key: TRUST_PROXY
+        value: loopback,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
+      # Derivado del host (npm run app-secret -- gradualhq-habitu); debe coincidir con el del host.
+      - key: GRADUALHQ_APP_SECRET
+        sync: false
+      # Raíz de la API del host (https://gradualhq-api.onrender.com).
+      - key: HOST_BASE_URL
+        sync: false
+      - key: IAM_IP_PEPPER
+        generateValue: true
+      - key: IAM_ISSUER
+        value: aghhabitu-iam
+      # URL pública del cliente (https://agh-habitu.onrender.com): enlaces de correo y CORS.
+      - key: IAM_APP_URL
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
+      # PEM PKCS#8. Sin ella los tokens se invalidan en cada reinicio.
+      - key: IAM_JWT_PRIVATE_KEY
+        sync: false
+      - key: IAM_OWNER_EMAIL
+        sync: false
+      # Opcionales: sin SMTP_HOST los correos solo se registran en el log.
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASSWORD
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+
+  - type: web
+    name: agh-habitu
+    runtime: static
+    rootDir: client
+    buildCommand: npm ci && npm run build && node scripts/write-config.mjs
+    staticPublishPath: dist/agh-habitu/browser
+    envVars:
+      - key: NODE_VERSION
+        value: 22.22.3
+      # https://agh-habitu-api.onrender.com/api/v1
+      - key: API_URL
+        sync: false
+      # Origen de GradualHQ si se embebe en su iframe; vacío en uso independiente.
+      - key: HOST_ORIGIN
+        sync: false
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    headers:
+      - path: /*
+        name: Content-Security-Policy
+        value: frame-ancestors https://gradualhq.onrender.com
+      - path: /config.json
+        name: Cache-Control
+        value: no-store
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
