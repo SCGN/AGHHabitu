@@ -1,0 +1,20 @@
+# Backend de AGHHabitu: API Node + Prisma. Contexto = raíz del repositorio.
+FROM node:22-alpine AS build
+RUN apk add --no-cache openssl
+WORKDIR /app/server
+COPY server/package*.json ./
+COPY server/prisma ./prisma
+RUN npm ci
+COPY server ./
+RUN npm run build
+
+FROM node:22-alpine
+RUN apk add --no-cache openssl wget
+ENV NODE_ENV=production PORT=8080
+WORKDIR /app/server
+# Se conservan las dependencias de desarrollo: el arranque ejecuta `prisma migrate deploy` (CLI de Prisma).
+COPY --from=build /app/server ./
+EXPOSE 8080
+HEALTHCHECK --interval=15s --timeout=5s --start-period=60s --retries=5 CMD wget -q -O /dev/null http://localhost:8080/health || exit 1
+USER node
+CMD ["node", "dist/server.js"]

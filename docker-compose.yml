@@ -1,0 +1,66 @@
+# Despliegue en el NAS con SCGNDeploy (manual: audit/manual-despliegue.md). Las variables ${...} las inyecta SCGNDeploy desde la pestaña Env (plantilla: server/.env.nas).
+# API + cliente (nginx reenvía /api/ al backend: mismo origen para el navegador).
+name: agh-habitu
+
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    container_name: habitu_backend
+    restart: always
+    environment:
+      PORT: "8080"
+      NODE_ENV: production
+      DATABASE_URL: ${DATABASE_URL:?Define DATABASE_URL}
+      HOST_BASE_URL: ${HOST_BASE_URL:?Define HOST_BASE_URL}
+      GRADUALHQ_APP_SECRET: ${GRADUALHQ_APP_SECRET:?Define GRADUALHQ_APP_SECRET}
+      GRADUALHQ_KEY_VERSION: ${GRADUALHQ_KEY_VERSION:-1}
+      CORS_ORIGINS: ${CORS_ORIGINS:?Define CORS_ORIGINS}
+      TRUST_PROXY: ${TRUST_PROXY:-loopback,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
+      IAM_ISSUER: ${IAM_ISSUER:-aghhabitu-iam}
+      IAM_JWT_PRIVATE_KEY: ${IAM_JWT_PRIVATE_KEY:?Define IAM_JWT_PRIVATE_KEY}
+      IAM_APP_URL: ${IAM_APP_URL:?Define IAM_APP_URL}
+      IAM_OWNER_EMAIL: ${IAM_OWNER_EMAIL:-}
+      IAM_IP_PEPPER: ${IAM_IP_PEPPER:?Define IAM_IP_PEPPER}
+      IAM_PWNED_CHECK: ${IAM_PWNED_CHECK:-true}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      EMAIL_FROM: ${EMAIL_FROM:-}
+      EMAIL_FROM_NAME: ${EMAIL_FROM_NAME:-}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:8080/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 40s
+    networks:
+      - app_network
+
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend
+    container_name: habitu_frontend
+    restart: always
+    environment:
+      API_URL: ${API_URL:-/api/v1}
+      HOST_ORIGIN: ${HOST_ORIGIN:-}
+      FRAME_ANCESTORS: ${FRAME_ANCESTORS:?Define FRAME_ANCESTORS}
+      BACKEND_URL: http://backend:8080
+    ports:
+      - "80:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      - app_network
+
+
+networks:
+  app_network:
+    driver: bridge

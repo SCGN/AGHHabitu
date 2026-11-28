@@ -23,7 +23,7 @@ const envSchema = z.object({
   /** Proxies de confianza para X-Forwarded-For (lista de IP/CIDR, 'loopback', o 'true'/'false'). Por defecto solo el proxy local: un cliente directo no puede falsear su IP. */
   TRUST_PROXY: z.string().default('loopback').transform((value) => (value === 'true' ? true : value === 'false' ? false : value.split(',').map((item) => item.trim()).filter(Boolean))),
   /** Identidad propia (ADR 0002). Clave privada PEM (PKCS#8) del emisor de tokens; sin ella se genera una efímera, solo válida en desarrollo. */
-  IAM_JWT_PRIVATE_KEY: z.string().optional().or(z.literal('').transform(() => undefined)),
+  IAM_JWT_PRIVATE_KEY: z.string().optional().or(z.literal('').transform(() => undefined)).transform((value) => value?.replace(/\\n/g, '\n')),
   IAM_ISSUER: z.string().min(1).default('aghhabitu-iam'),
   /** URL pública del cliente web: los enlaces de los correos cuelgan de ella. */
   IAM_APP_URL: z.string().url().default('http://localhost:4203'),
