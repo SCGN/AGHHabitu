@@ -1,3 +1,5 @@
+import { failoverStatusRoutes } from './modules/failover/failover-status.routes';
+import { databaseFailover } from './shared/database-failover';
 import Fastify, { FastifyInstance } from 'fastify';
 import cors from '@fastify/cors';
 import rateLimit from '@fastify/rate-limit';
@@ -71,6 +73,33 @@ export async function buildApp(overrides: ServiceOverrides = {}): Promise<Fastif
 
   // Health check para AGHFailover: cada backend responde con su propio nombre.
   app.get('/health', async () => ({ status: 'ok', app: 'AGHHabitu', key: config.FAILOVER_APP_KEY }));
+
+  // Salud profunda: AGHFailover la usa como HealthUrl para no enviar tráfico a un nodo sin acceso a la base de datos.
+  app.get('/health/ready', async (_request, reply) => {
+    try {
+      await prisma.$queryRaw`SELECT 1`;
+      return { status: 'ok', app: 'AGHHabitu', key: config.FAILOVER_APP_KEY, database: 'connected' };
+    } catch (error) {
+      app.log.error(error);
+      return reply.status(503).send({ status: 'unavailable', app: 'AGHHabitu', key: config.FAILOVER_APP_KEY, database: 'disconnected' });
+    }
+  });
+
+  // Si la base de datos activa deja de responder, se vuelve a preguntar a AGHFailover cuál es el nodo vigente.
+  app.addHook('onError', async (_request, _reply, error) => {
+    await databaseFailover?.onError(error);
+  });
+
+  // Con la cookie SameSite=None una web ajena podría enviarla: las escrituras de acceso solo se aceptan desde los orígenes permitidos.
+  if (config.COOKIE_SAMESITE === 'none') {
+    app.addHook('onRequest', async (request, reply) => {
+      const { origin } = request.headers;
+      const unsafe = !['GET', 'HEAD', 'OPTIONS'].includes(request.method);
+      if (origin && unsafe && request.url.startsWith('/api/v1/auth/') && !config.CORS_ORIGINS.includes(origin)) {
+        return reply.status(403).send({ success: false, error: { code: 'ORIGIN_NOT_ALLOWED', message: 'Origen no permitido', statusCode: 403 } });
+      }
+    });
+  }
   app.get('/api/health', async (_request, reply) => {
     try {
       await prisma.$queryRaw`SELECT 1`;
@@ -134,7 +163,8 @@ export async function buildApp(overrides: ServiceOverrides = {}): Promise<Fastif
   setPrivacyService(privacyService);
   const accountsService = createAccountsService({ prisma, mailer, appUrl: config.IAM_APP_URL });
   await app.register(cookie);
-  await app.register(iamRoutes, { prefix: '/api/v1', service: iamService, google, hostHandoff, accounts: accountsService, mfa: mfaService, privacy: privacyService, signer, audience: APP_KEY, secureCookies: config.NODE_ENV === 'production', rateLimitFactor: config.NODE_ENV === 'test' ? 1000 : 1 });
+  await app.register(iamRoutes, { prefix: '/api/v1', service: iamService, google, hostHandoff, accounts: accountsService, mfa: mfaService, privacy: privacyService, signer, audience: APP_KEY, secureCookies: config.NODE_ENV === 'production', cookieSameSite: config.COOKIE_SAMESITE, rateLimitFactor: config.NODE_ENV === 'test' ? 1000 : 1 });
+  await app.register(failoverStatusRoutes, { prefix: '/api/v1/admin/failover-status', signer, audience: APP_KEY });
 
   registerCapabilityPolicy(app, { prefix: ORG_PREFIX, read: 'growth.view', rules: habituCapabilityRules });
   for (const routes of [apiManualRoutes, areaRoutes, areaSnapshotRoutes, goalRoutes, growthExportRoutes, habitRoutes, insightsRoutes, journalRoutes, projectRoutes, weeklyActionRoutes, winRoutes, xpRoutes]) {

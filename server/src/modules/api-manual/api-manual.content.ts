@@ -48,6 +48,8 @@ const noEnvelope = 'Esta ruta no envuelve la respuesta en `success`/`data`.';
 
 export const ENDPOINTS: EndpointDoc[] = [
   { group: 'Sistema', method: 'GET', path: '/health', root: true, auth: 'ninguna', summary: 'Comprobación de vida (sin autenticación).', response: { status: 'ok', app: 'AGHHabitu', key: 'gradualhq-habitu' } },
+  { group: 'Sistema', method: 'GET', path: '/health/ready', root: true, auth: 'ninguna', summary: 'Salud profunda: consulta la base de datos. 200 si responde, 503 si no (la usa AGHFailover como HealthUrl).', response: { status: 'ok', app: 'AGHHabitu', key: 'gradualhq-habitu', database: 'connected' } },
+  { group: 'Sistema', method: 'GET', path: '/api/v1/admin/failover-status', root: true, auth: 'token', summary: 'Qué servidor de aplicación y de base de datos usa AGHFailover ahora mismo. Solo el owner de la app.', response: { data: { enabled: true, node: { name: 'NAS', appKey: 'gradualhq-habitu' }, connected: { host: '10.0.0.5', port: 5434, database: 'agh_habitu', readOnly: false } } } },
   { group: 'Sistema', method: 'GET', path: '/api/health', root: true, auth: 'ninguna', summary: 'Comprobación de vida con estado de la base de datos propia.', response: { status: 'UP', database: 'CONNECTED', timestamp: STAMP } },
 
   { group: 'Identidad', method: 'POST', path: '/api/v1/auth/register', root: true, auth: 'ninguna', summary: 'Alta de usuario: crea su cuenta propia (administrador y titular) y envía el correo de confirmación. Responde igual exista o no el correo. (Pública, 10 por minuto y IP).', response: ok },

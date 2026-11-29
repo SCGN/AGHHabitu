@@ -33,7 +33,8 @@ export function cachedProjection(inner: AppUserProjection, ttlMs = 10 * 60 * 100
 }
 
 /** Claves del host desde su JWKS (`jose` las cachea y las refresca cuando aparece un `kid` nuevo tras una rotación). */
-export const remoteJwks = (jwksUrl: string): JWTVerifyGetKey => createRemoteJWKSet(new URL(jwksUrl));
+export const remoteJwks = (jwksUrl: string, headers?: Record<string, string>): JWTVerifyGetKey =>
+  createRemoteJWKSet(new URL(jwksUrl), headers ? { headers } : undefined);
 
 function verificationError(error: unknown): UnauthorizedError {
   if (error instanceof joseErrors.JWTExpired) return new UnauthorizedError('El token de acceso ha expirado', 'TOKEN_EXPIRED');

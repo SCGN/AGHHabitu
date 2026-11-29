@@ -1,4 +1,5 @@
 import { Injectable, inject } from '@angular/core';
+import { FailoverApi } from './failover-api';
 import { HABITU_SESSION } from './session';
 
 export type Priority = 'low' | 'medium' | 'high' | 'urgent';
@@ -167,6 +168,7 @@ export class ApiError extends Error {
 @Injectable()
 export class HabituApi {
   private readonly session = inject(HABITU_SESSION);
+  private readonly failover = inject(FailoverApi);
 
   private base(): string {
     return `${this.session.apiBaseUrl.replace(/\/+$/, '')}/organizations/${this.session.orgSlug}`;
@@ -175,7 +177,7 @@ export class HabituApi {
   private async request(path: string, init: RequestInit = {}, retry = true): Promise<Response> {
     const response = await fetch(`${this.base()}${path}`, {
       ...init,
-      headers: { ...(init.body ? { 'content-type': 'application/json' } : {}), ...init.headers, authorization: `Bearer ${await this.session.getToken()}` },
+      headers: { ...(init.body ? { 'content-type': 'application/json' } : {}), ...this.failover.headers(), ...init.headers, authorization: `Bearer ${await this.session.getToken()}` },
     });
     if (response.status === 401 && retry) return this.request(path, init, false);
     return response;
