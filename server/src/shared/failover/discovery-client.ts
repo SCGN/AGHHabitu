@@ -8,6 +8,8 @@ export interface ActiveServerInfo {
   host: string;
   port: number;
   healthUrl?: string;
+  /** Orígenes CORS registrados para la app en AGHFailover (versiones antiguas no lo envían). */
+  corsOrigins?: string[];
   servers: { serverId: string; priority: number; health: string; adminState: string; name: string; url: string }[];
 }
 

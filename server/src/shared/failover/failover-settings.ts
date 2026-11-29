@@ -11,6 +11,8 @@ export interface FailoverSettings {
   serviceToken?: string;
   /** Nombre de este nodo (solo informativo). */
   nodeName: string;
+  /** Une los orígenes CORS publicados por AGHFailover a los configurados en local. */
+  corsSync: boolean;
 }
 
 export interface FailoverEnv {
@@ -20,6 +22,7 @@ export interface FailoverEnv {
   FAILOVER_DB_CLUSTER?: string;
   FAILOVER_SERVICE_TOKEN?: string;
   FAILOVER_NODE_NAME: string;
+  FAILOVER_CORS_SYNC?: boolean;
 }
 
 const withoutTrailingSlash = (url: string): string => url.replace(/\/+$/, '');
@@ -34,6 +37,7 @@ export function failoverSettingsFrom(env: FailoverEnv): FailoverSettings {
     dbCluster: env.FAILOVER_DB_CLUSTER,
     serviceToken: env.FAILOVER_SERVICE_TOKEN,
     nodeName: env.FAILOVER_NODE_NAME,
+    corsSync: env.FAILOVER_CORS_SYNC === true,
   };
 }
 
@@ -49,5 +53,6 @@ export function failoverSettingsFromProcessEnv(env: NodeJS.ProcessEnv): Failover
     FAILOVER_DB_CLUSTER: text(env.FAILOVER_DB_CLUSTER),
     FAILOVER_SERVICE_TOKEN: text(env.FAILOVER_SERVICE_TOKEN),
     FAILOVER_NODE_NAME: text(env.FAILOVER_NODE_NAME) ?? 'local',
+    FAILOVER_CORS_SYNC: text(env.FAILOVER_CORS_SYNC)?.toLowerCase() === 'true',
   });
 }

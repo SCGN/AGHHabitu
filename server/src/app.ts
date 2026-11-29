@@ -1,5 +1,6 @@
 import { failoverStatusRoutes } from './modules/failover/failover-status.routes';
 import { databaseFailover } from './shared/database-failover';
+import { createDiscoveryClient, createRemoteOrigins, failoverSettings, isFailoverEnabled, type RemoteOrigins } from './shared/failover';
 import Fastify, { FastifyInstance } from 'fastify';
 import cors from '@fastify/cors';
 import rateLimit from '@fastify/rate-limit';
@@ -39,6 +40,31 @@ import { ServiceOverrides, createServices, setServices } from './shared/services
 
 const ORG_PREFIX = '/api/v1/organizations/:orgSlug';
 
+let remoteOrigins: RemoteOrigins | null = null;
+
+/** Orígenes publicados por AGHFailover; solo con FAILOVER_CORS_SYNC activo. Se expone para los tests. */
+export function useRemoteOrigins(source: RemoteOrigins | null) {
+  remoteOrigins?.stop();
+  remoteOrigins = source;
+}
+
+/** Orígenes configurados en local más los publicados por AGHFailover. */
+export const isAllowedOrigin = (origin: string): boolean => config.CORS_ORIGINS.includes(origin) || remoteOrigins?.current().has(origin) === true;
+
+function startRemoteOrigins(app: FastifyInstance) {
+  const settings = failoverSettings();
+  if (!settings.corsSync || !isFailoverEnabled(settings)) return;
+  const source = createRemoteOrigins({
+    discovery: createDiscoveryClient(settings),
+    onRejected: (count) => app.log.warn({ count }, 'cors_origins_rejected'),
+    onError: (error) => app.log.warn({ err: error instanceof Error ? error.message : 'error' }, 'cors_origins_refresh_failed'),
+  });
+  useRemoteOrigins(source);
+  source.start();
+  void source.refresh();
+  app.addHook('onClose', async () => useRemoteOrigins(null));
+}
+
 export async function buildApp(overrides: ServiceOverrides = {}): Promise<FastifyInstance> {
   const signer = await createAccessTokenSigner({ issuer: config.IAM_ISSUER, audience: APP_KEY, privateKeyPem: config.IAM_JWT_PRIVATE_KEY });
   const services = createServices({ ...overrides, localIssuer: { issuer: signer.issuer, keys: signer.keys } });
@@ -57,8 +83,9 @@ export async function buildApp(overrides: ServiceOverrides = {}): Promise<Fastif
   });
   app.decorate('registeredRoutes', registeredRoutes);
 
+  startRemoteOrigins(app);
   await app.register(cors, {
-    origin: config.CORS_ORIGINS,
+    origin: (origin, cb) => cb(null, origin ? isAllowedOrigin(origin) : false),
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS', 'HEAD'],
     allowedHeaders: ['Content-Type', 'Authorization', 'Accept', 'X-Failover-App'],
@@ -95,7 +122,7 @@ export async function buildApp(overrides: ServiceOverrides = {}): Promise<Fastif
     app.addHook('onRequest', async (request, reply) => {
       const { origin } = request.headers;
       const unsafe = !['GET', 'HEAD', 'OPTIONS'].includes(request.method);
-      if (origin && unsafe && request.url.startsWith('/api/v1/auth/') && !config.CORS_ORIGINS.includes(origin)) {
+      if (origin && unsafe && request.url.startsWith('/api/v1/auth/') && !isAllowedOrigin(origin)) {
         return reply.status(403).send({ success: false, error: { code: 'ORIGIN_NOT_ALLOWED', message: 'Origen no permitido', statusCode: 403 } });
       }
     });

@@ -130,6 +130,23 @@ describe('IAM: API HTTP /api/v1/auth (PostgreSQL real)', () => {
     assert.equal(foreign.headers['access-control-allow-origin'], undefined);
   });
 
+  test('CORS: un origen publicado por AGHFailover se admite en el preflight; al retirarlo, no', async () => {
+    const { useRemoteOrigins } = await import('../../app.js');
+    let published = new Set(['https://nuevo.example.com']);
+    useRemoteOrigins({ current: () => published, refresh: async () => {}, start: () => {}, stop: () => {} });
+    const preflight = (origin: string) => h.app.inject({ method: 'OPTIONS', url: '/api/v1/auth/login', headers: { origin, 'access-control-request-method': 'POST' } });
+    try {
+      const allowed = await preflight('https://nuevo.example.com');
+      assert.equal(allowed.headers['access-control-allow-origin'], 'https://nuevo.example.com');
+      assert.equal(allowed.headers['access-control-allow-credentials'], 'true');
+      assert.equal((await preflight('https://otro.example.com')).headers['access-control-allow-origin'], undefined);
+      published = new Set();
+      assert.equal((await preflight('https://nuevo.example.com')).headers['access-control-allow-origin'], undefined);
+    } finally {
+      useRemoteOrigins(null);
+    }
+  });
+
   test('cabeceras de seguridad en la API y sin caché en las rutas de acceso y de cuentas', async () => {
     const res = await h.app.inject({ method: 'GET', url: '/api/v1/auth/me' });
     assert.equal(res.headers['x-content-type-options'], 'nosniff');

@@ -28,6 +28,7 @@ const envSchema = z.object({
   FAILOVER_DB_CLUSTER: optionalText,
   FAILOVER_SERVICE_TOKEN: optionalText,
   FAILOVER_NODE_NAME: z.string().default('local'),
+  FAILOVER_CORS_SYNC: z.enum(['true', 'false']).default('false').transform((value) => value === 'true'),
   /** Clave del host en AGHFailover: si GradualHQ está tras el proxy, las llamadas al host (JWKS, /internal) la envían. */
   HOST_FAILOVER_APP_KEY: optionalText,
   /** Atributo SameSite de la cookie de sesión. `none` solo si el cliente y la API están en sitios distintos (AGHFailover); fuerza Secure. */
