@@ -1,6 +1,3 @@
-import { failoverStatusRoutes } from './modules/failover/failover-status.routes';
-import { databaseFailover } from './shared/database-failover';
-import { createDiscoveryClient, createRemoteOrigins, failoverSettings, isFailoverEnabled, type RemoteOrigins } from './shared/failover';
 import Fastify, { FastifyInstance } from 'fastify';
 import cors from '@fastify/cors';
 import rateLimit from '@fastify/rate-limit';
@@ -40,31 +37,6 @@ import { ServiceOverrides, createServices, setServices } from './shared/services
 
 const ORG_PREFIX = '/api/v1/organizations/:orgSlug';
 
-let remoteOrigins: RemoteOrigins | null = null;
-
-/** Orígenes publicados por AGHFailover; solo con FAILOVER_CORS_SYNC activo. Se expone para los tests. */
-export function useRemoteOrigins(source: RemoteOrigins | null) {
-  remoteOrigins?.stop();
-  remoteOrigins = source;
-}
-
-/** Orígenes configurados en local más los publicados por AGHFailover. */
-export const isAllowedOrigin = (origin: string): boolean => config.CORS_ORIGINS.includes(origin) || remoteOrigins?.current().has(origin) === true;
-
-function startRemoteOrigins(app: FastifyInstance) {
-  const settings = failoverSettings();
-  if (!settings.corsSync || !isFailoverEnabled(settings)) return;
-  const source = createRemoteOrigins({
-    discovery: createDiscoveryClient(settings),
-    onRejected: (count) => app.log.warn({ count }, 'cors_origins_rejected'),
-    onError: (error) => app.log.warn({ err: error instanceof Error ? error.message : 'error' }, 'cors_origins_refresh_failed'),
-  });
-  useRemoteOrigins(source);
-  source.start();
-  void source.refresh();
-  app.addHook('onClose', async () => useRemoteOrigins(null));
-}
-
 export async function buildApp(overrides: ServiceOverrides = {}): Promise<FastifyInstance> {
   const signer = await createAccessTokenSigner({ issuer: config.IAM_ISSUER, audience: APP_KEY, privateKeyPem: config.IAM_JWT_PRIVATE_KEY });
   const services = createServices({ ...overrides, localIssuer: { issuer: signer.issuer, keys: signer.keys } });
@@ -83,9 +55,8 @@ export async function buildApp(overrides: ServiceOverrides = {}): Promise<Fastif
   });
   app.decorate('registeredRoutes', registeredRoutes);
 
-  startRemoteOrigins(app);
   await app.register(cors, {
-    origin: (origin, cb) => cb(null, origin ? isAllowedOrigin(origin) : false),
+    origin: config.CORS_ORIGINS,
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS', 'HEAD'],
     allowedHeaders: ['Content-Type', 'Authorization', 'Accept', 'X-Failover-App'],
@@ -100,33 +71,6 @@ export async function buildApp(overrides: ServiceOverrides = {}): Promise<Fastif
 
   // Health check para AGHFailover: cada backend responde con su propio nombre.
   app.get('/health', async () => ({ status: 'ok', app: 'AGHHabitu', key: config.FAILOVER_APP_KEY }));
-
-  // Salud profunda: AGHFailover la usa como HealthUrl para no enviar tráfico a un nodo sin acceso a la base de datos.
-  app.get('/health/ready', async (_request, reply) => {
-    try {
-      await prisma.$queryRaw`SELECT 1`;
-      return { status: 'ok', app: 'AGHHabitu', key: config.FAILOVER_APP_KEY, database: 'connected' };
-    } catch (error) {
-      app.log.error(error);
-      return reply.status(503).send({ status: 'unavailable', app: 'AGHHabitu', key: config.FAILOVER_APP_KEY, database: 'disconnected' });
-    }
-  });
-
-  // Si la base de datos activa deja de responder, se vuelve a preguntar a AGHFailover cuál es el nodo vigente.
-  app.addHook('onError', async (_request, _reply, error) => {
-    await databaseFailover?.onError(error);
-  });
-
-  // Con la cookie SameSite=None una web ajena podría enviarla: las escrituras de acceso solo se aceptan desde los orígenes permitidos.
-  if (config.COOKIE_SAMESITE === 'none') {
-    app.addHook('onRequest', async (request, reply) => {
-      const { origin } = request.headers;
-      const unsafe = !['GET', 'HEAD', 'OPTIONS'].includes(request.method);
-      if (origin && unsafe && request.url.startsWith('/api/v1/auth/') && !isAllowedOrigin(origin)) {
-        return reply.status(403).send({ success: false, error: { code: 'ORIGIN_NOT_ALLOWED', message: 'Origen no permitido', statusCode: 403 } });
-      }
-    });
-  }
   app.get('/api/health', async (_request, reply) => {
     try {
       await prisma.$queryRaw`SELECT 1`;
@@ -190,8 +134,7 @@ export async function buildApp(overrides: ServiceOverrides = {}): Promise<Fastif
   setPrivacyService(privacyService);
   const accountsService = createAccountsService({ prisma, mailer, appUrl: config.IAM_APP_URL });
   await app.register(cookie);
-  await app.register(iamRoutes, { prefix: '/api/v1', service: iamService, google, hostHandoff, accounts: accountsService, mfa: mfaService, privacy: privacyService, signer, audience: APP_KEY, secureCookies: config.NODE_ENV === 'production', cookieSameSite: config.COOKIE_SAMESITE, rateLimitFactor: config.NODE_ENV === 'test' ? 1000 : 1 });
-  await app.register(failoverStatusRoutes, { prefix: '/api/v1/admin/failover-status', signer, audience: APP_KEY });
+  await app.register(iamRoutes, { prefix: '/api/v1', service: iamService, google, hostHandoff, accounts: accountsService, mfa: mfaService, privacy: privacyService, signer, audience: APP_KEY, secureCookies: config.NODE_ENV === 'production', rateLimitFactor: config.NODE_ENV === 'test' ? 1000 : 1 });
 
   registerCapabilityPolicy(app, { prefix: ORG_PREFIX, read: 'growth.view', rules: habituCapabilityRules });
   for (const routes of [apiManualRoutes, areaRoutes, areaSnapshotRoutes, goalRoutes, growthExportRoutes, habitRoutes, insightsRoutes, journalRoutes, projectRoutes, weeklyActionRoutes, winRoutes, xpRoutes]) {

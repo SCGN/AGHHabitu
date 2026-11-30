@@ -6,10 +6,6 @@ export interface HabituConfig {
   appKey: string;
   /** Origen de GradualHQ: el único que puede entregar un código de traspaso por postMessage cuando la app va dentro de su iframe. */
   hostOrigin: string;
-  /** Clave de esta app en AGHFailover (`X-Failover-App`). Sin ella, la app no usa AGHFailover. */
-  failoverApp?: string;
-  /** Instancias de Discovery de AGHFailover (origen sin ruta). Sin ellas, el origen de `apiUrl`. */
-  failoverDiscovery?: string[];
 }
 
 const DEFAULTS: HabituConfig = {
@@ -35,8 +31,6 @@ export class ConfigService {
         apiUrl: trim(typeof loaded.apiUrl === 'string' ? loaded.apiUrl : DEFAULTS.apiUrl),
         appKey: typeof loaded.appKey === 'string' ? loaded.appKey : DEFAULTS.appKey,
         hostOrigin: typeof loaded.hostOrigin === 'string' ? trim(loaded.hostOrigin) : DEFAULTS.hostOrigin,
-        ...(typeof loaded.failoverApp === 'string' && loaded.failoverApp.trim() ? { failoverApp: loaded.failoverApp.trim() } : {}),
-        ...(Array.isArray(loaded.failoverDiscovery) ? { failoverDiscovery: loaded.failoverDiscovery.filter((url): url is string => typeof url === 'string' && /^https?:\/\//i.test(url)) } : {}),
       });
     } catch {
       // Sin config.json se usan los valores por defecto.

@@ -8,26 +8,6 @@ const LOCAL_DATABASE_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
 /** Una base remota (la común de desarrollo del equipo) es compartida: no se puede "arreglar" con `db push`. */
 export const isLocalDatabase = (url: string): boolean => LOCAL_DATABASE_HOSTS.has(new URL(url).hostname);
 
-/** Las migraciones necesitan conexión directa: un agrupador (Neon `-pooler`, PgBouncer) no admite sus bloqueos de sesión. */
-export function directMigrationUrl(rawUrl: string): string {
-  const url = new URL(rawUrl);
-  url.hostname = url.hostname.replace('-pooler', '');
-  url.searchParams.delete('pgbouncer');
-  return url.toString();
-}
-
-/** Un nodo en solo lectura (réplica de AGHFailover) no admite migraciones. */
-async function acceptsWrites(url: string): Promise<boolean> {
-  const client = new Client({ connectionString: url, connectionTimeoutMillis: 10_000 });
-  try {
-    await client.connect();
-    const { rows } = await client.query("SELECT current_setting('transaction_read_only') AS read_only");
-    return rows[0]?.read_only === 'off';
-  } finally {
-    await client.end().catch(() => {});
-  }
-}
-
 export class DatabaseInitService {
   private static getServerRoot(): string {
     const candidates = [
@@ -44,7 +24,8 @@ export class DatabaseInitService {
     return process.cwd();
   }
 
-  public static async ensureDatabaseAndSchema(rawUrl: string = config.DATABASE_URL): Promise<void> {
+  public static async ensureDatabaseAndSchema(): Promise<void> {
+    const rawUrl = config.DATABASE_URL;
     const url = new URL(rawUrl);
     const targetDbName = decodeURIComponent(url.pathname.replace(/^\//, ''));
 
@@ -63,7 +44,7 @@ export class DatabaseInitService {
       // Los PostgreSQL gestionados (p. ej. Render) no dan acceso a la base "postgres": la base ya existe y migrate deploy lo confirma.
       console.warn(`⚠️ Verificación de base de datos "${targetDbName}" omitida: ${err.message}`);
       await client.end().catch(() => {});
-      return this.migrateSchema(rawUrl);
+      return this.migrateSchema();
     }
     try {
       const checkRes = await client.query('SELECT 1 FROM pg_database WHERE datname = $1', [targetDbName]);
@@ -84,10 +65,10 @@ export class DatabaseInitService {
       await client.end().catch(() => {});
     }
 
-    await this.migrateSchema(rawUrl);
+    this.migrateSchema();
   }
 
-  private static async migrateSchema(rawUrl: string): Promise<void> {
+  private static migrateSchema(): void {
     // 2. Sincronizar y actualizar tablas del esquema
     const serverRoot = this.getServerRoot();
     const prismaBin = path.join(serverRoot, 'node_modules', 'prisma', 'build', 'index.js');
@@ -95,24 +76,18 @@ export class DatabaseInitService {
       ? `"${process.execPath}" "${prismaBin}"`
       : 'npx --yes prisma';
 
-    const migrationUrl = directMigrationUrl(rawUrl);
-    if (!(await acceptsWrites(migrationUrl).catch(() => true))) {
-      console.warn('⚠️ La base de datos activa está en solo lectura: no se aplican migraciones en este arranque.');
-      return;
-    }
-
     try {
       console.log('⏳ Sincronizando migraciones de tablas con PostgreSQL...');
       execSync(`${cmd} migrate deploy`, {
         cwd: serverRoot,
         stdio: ['ignore', 'pipe', 'pipe'],
-        env: { ...process.env, DATABASE_URL: migrationUrl },
+        env: process.env,
         timeout: 30000,
       });
       console.log('✅ Migraciones aplicadas correctamente.');
     } catch (err: any) {
       // `db push` puede descartar datos: solo con una base local de desarrollo; nunca en producción ni en la base común del equipo.
-      if (config.NODE_ENV === 'production' || !isLocalDatabase(rawUrl)) {
+      if (config.NODE_ENV === 'production' || !isLocalDatabase(config.DATABASE_URL)) {
         console.error(`❌ Error ejecutando migrate deploy: ${err.message}`);
         throw err;
       }
@@ -121,7 +96,7 @@ export class DatabaseInitService {
         execSync(`${cmd} db push --skip-generate`, {
           cwd: serverRoot,
           stdio: ['ignore', 'pipe', 'pipe'],
-          env: { ...process.env, DATABASE_URL: migrationUrl },
+          env: process.env,
           timeout: 30000,
         });
         console.log('✅ Tablas sincronizadas con prisma db push.');

@@ -60,8 +60,6 @@ export interface IamRoutesOptions {
   signer: AccessTokenSigner;
   audience: string;
   secureCookies: boolean;
-  /** `strict` por defecto. Con AGHFailover el cliente y el backend activo pueden estar en sitios distintos: `none` (implica Secure). */
-  cookieSameSite?: 'strict' | 'lax' | 'none';
   /** Login con Google; sin él (no configurado) las rutas responden 503 GOOGLE_DISABLED. */
   google?: { clientId: string; service: GoogleAuthService };
   /** Traspaso de sesión desde GradualHQ; sin host configurado las rutas responden 503 HANDOFF_DISABLED. */
@@ -79,8 +77,8 @@ export async function iamRoutes(app: FastifyInstance, options: IamRoutesOptions)
   function setRefreshCookie(reply: FastifyReply, session: SessionTokens): void {
     reply.setCookie(REFRESH_COOKIE, session.refreshToken, {
       httpOnly: true,
-      secure: options.secureCookies || options.cookieSameSite === 'none',
-      sameSite: options.cookieSameSite ?? 'strict',
+      secure: options.secureCookies,
+      sameSite: 'strict',
       path: COOKIE_PATH,
       ...(session.refreshMaxAgeMs !== null ? { maxAge: Math.floor(session.refreshMaxAgeMs / 1000) } : {}),
     });

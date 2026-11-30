@@ -1,12 +1,10 @@
 import dotenv from 'dotenv';
 import path from 'path';
 import { z } from 'zod';
-import { trustProxy } from './trust-proxy';
 
 dotenv.config({ path: path.join(__dirname, '../../.env'), override: false, quiet: true });
 
 const csv = z.string().transform((value) => value.split(',').map((item) => item.trim()).filter(Boolean));
-const optionalText = z.string().optional().or(z.literal('').transform(() => undefined));
 const optionalUrl = z.string().url().optional().or(z.literal('').transform(() => undefined));
 
 const envSchema = z.object({
@@ -22,19 +20,8 @@ const envSchema = z.object({
   GRADUALHQ_KEY_VERSION: z.coerce.number().int().min(1).default(1),
   CORS_ORIGINS: csv.default('http://localhost:4200,http://localhost:4203'),
   FAILOVER_APP_KEY: z.string().default('gradualhq-habitu'),
-  // AGHFailover (opcional): sin FAILOVER_PROXY_URL la app se comporta como siempre.
-  FAILOVER_PROXY_URL: optionalUrl,
-  FAILOVER_DISCOVERY_URLS: csv.default(''),
-  FAILOVER_DB_CLUSTER: optionalText,
-  FAILOVER_SERVICE_TOKEN: optionalText,
-  FAILOVER_NODE_NAME: z.string().default('local'),
-  FAILOVER_CORS_SYNC: z.enum(['true', 'false']).default('false').transform((value) => value === 'true'),
-  /** Clave del host en AGHFailover: si GradualHQ está tras el proxy, las llamadas al host (JWKS, /internal) la envían. */
-  HOST_FAILOVER_APP_KEY: optionalText,
-  /** Atributo SameSite de la cookie de sesión. `none` solo si el cliente y la API están en sitios distintos (AGHFailover); fuerza Secure. */
-  COOKIE_SAMESITE: z.enum(['strict', 'lax', 'none']).default('strict'),
   /** Proxies de confianza para X-Forwarded-For (lista de IP/CIDR, 'loopback', o 'true'/'false'). Por defecto solo el proxy local: un cliente directo no puede falsear su IP. */
-  TRUST_PROXY: trustProxy('loopback'),
+  TRUST_PROXY: z.string().default('loopback').transform((value) => (value === 'true' ? true : value === 'false' ? false : value.split(',').map((item) => item.trim()).filter(Boolean))),
   /** Identidad propia (ADR 0002). Clave privada PEM (PKCS#8) del emisor de tokens; sin ella se genera una efímera, solo válida en desarrollo. */
   IAM_JWT_PRIVATE_KEY: z.string().optional().or(z.literal('').transform(() => undefined)).transform((value) => value?.replace(/\\n/g, '\n')),
   IAM_ISSUER: z.string().min(1).default('aghhabitu-iam'),

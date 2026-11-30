@@ -1,4 +1,3 @@
-import { failoverHeaders, withFailoverHeader } from './failover/failover-fetch';
 import type { FastifyRequest } from 'fastify';
 import type { JWTVerifyGetKey } from 'jose';
 import {
@@ -114,19 +113,16 @@ const userProjection = cachedProjection({
   },
 });
 
-/** `fetch` hacia el host con la clave de AGHFailover cuando GradualHQ está tras el proxy; sin clave, el `fetch` de siempre. */
-const hostFailoverFetch = (): typeof fetch | undefined => (config.HOST_FAILOVER_APP_KEY ? withFailoverHeader(fetch, config.HOST_FAILOVER_APP_KEY) : undefined);
-
 export function createServices(overrides: ServiceOverrides = {}): Services {
   // Sin host configurado solo hay identidad propia; con host se siguen aceptando sus tokens y hablando con él por API.
   const hostKit = config.HOST_BASE_URL
     ? createSatelliteKit({
         appKey: APP_KEY,
-        keys: overrides.jwks ?? remoteJwks(HOST_JWKS_URL!, failoverHeaders(config.HOST_FAILOVER_APP_KEY)),
+        keys: overrides.jwks ?? remoteJwks(HOST_JWKS_URL!),
         appSecret: config.GRADUALHQ_APP_SECRET,
         keyVersion: config.GRADUALHQ_KEY_VERSION,
         hostBaseUrl: config.HOST_BASE_URL,
-        fetchImpl: overrides.hostFetch ?? hostFailoverFetch(),
+        fetchImpl: overrides.hostFetch,
         projection: userProjection,
       })
     : undefined;
