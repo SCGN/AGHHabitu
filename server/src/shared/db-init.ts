@@ -82,7 +82,7 @@ export class DatabaseInitService {
         cwd: serverRoot,
         stdio: ['ignore', 'pipe', 'pipe'],
         env: process.env,
-        timeout: 30000,
+        timeout: 180000,
       });
       console.log('✅ Migraciones aplicadas correctamente.');
     } catch (err: any) {
@@ -97,7 +97,7 @@ export class DatabaseInitService {
           cwd: serverRoot,
           stdio: ['ignore', 'pipe', 'pipe'],
           env: process.env,
-          timeout: 30000,
+          timeout: 180000,
         });
         console.log('✅ Tablas sincronizadas con prisma db push.');
       } catch (pushErr: any) {
