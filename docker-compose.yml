@@ -47,10 +47,6 @@ services:
       dockerfile: Dockerfile.frontend
     container_name: habitu_frontend
     restart: always
-    environment:
-      API_URL: ${API_URL:?Define API_URL}
-      HOST_ORIGIN: ${HOST_ORIGIN:-}
-      FRAME_ANCESTORS: ${FRAME_ANCESTORS:?Define FRAME_ANCESTORS}
     ports:
       - "80:80"
     depends_on:

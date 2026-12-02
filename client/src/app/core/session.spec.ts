@@ -199,7 +199,7 @@ describe('ConfigService', () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ apiUrl: 'https://docs.acme.io/api/v1//' }))));
     const config = TestBed.inject(ConfigService);
     await config.load();
-    expect(config.config()).toEqual({ apiUrl: 'https://docs.acme.io/api/v1', appKey: 'gradualhq-habitu', hostOrigin: 'http://localhost:4200' });
+    expect(config.config()).toEqual({ apiUrl: 'https://docs.acme.io/api/v1', appKey: 'gradualhq-habitu', hostOrigin: 'http://localhost:4200', failoverDiscovery: [], failoverEmergency: [] });
   });
 
   it('si falta o falla config.json usa los valores por defecto', async () => {
@@ -215,7 +215,7 @@ describe('ConfigService', () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ gradualhqApiUrl: 'https://x/api/v1', googleClientId: 'x' }))));
     const config = TestBed.inject(ConfigService);
     await config.load();
-    expect(Object.keys(config.config()).sort()).toEqual(['apiUrl', 'appKey', 'hostOrigin']);
+    expect(Object.keys(config.config()).sort()).toEqual(['apiUrl', 'appKey', 'failoverApp', 'failoverDiscovery', 'failoverEmergency', 'hostOrigin']);
   });
 });
 
