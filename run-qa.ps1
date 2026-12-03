@@ -1,5 +1,5 @@
 # ==============================================================================
-# run-qa.ps1 — Ejecutor de QA del proyecto. Autodetecta el stack.
+# run-qa.ps1 - Ejecutor de QA del proyecto. Autodetecta el stack.
 # Uso: .\run-qa.ps1 [-SkipLint] [-SkipTests] [-Filter <patron>]
 # Exit code: 0 = todo verde, 1 = algo ha fallado.
 # ==============================================================================

@@ -62,6 +62,7 @@ $ARGUMENTS
 - [ ] No repite reglas que ya estan en las reglas globales o en `token-protocol.md`.
 - [ ] Define explicitamente el limite de la respuesta al usuario.
 - [ ] Los pasos son verificables, no aspiracionales.
+- [ ] Codificacion: Markdown y scripts de Python en UTF-8 (con o sin acentos, de forma coherente en la skill); scripts `.ps1` en UTF-8 **con BOM** para que Windows PowerShell 5.1 los lea bien.
 
 ## Respuesta al usuario
 Maximo 4 lineas: ruta de la skill creada o modificada y que cambio.

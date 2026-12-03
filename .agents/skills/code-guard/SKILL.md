@@ -1,14 +1,14 @@
 ---
 name: code-guard
-description: Guardia de calidad profesional del codigo durante la implementacion, con coste minimo de tokens. En cada iteracion que escriba codigo aplica solo las lentes que corresponden - programacion segura y cumplimiento (RGPD/LOPDGDD, OWASP, accesibilidad, sectorial), arquitectura (contratos, ADR, observabilidad), web responsive (movil/tablet/desktop, HTML semantico, CSS moderno, Core Web Vitals) y escritorio (sandbox, IPC, actualizaciones firmadas). Usar desde implementar/planificar o a mano.
-argument-hint: "[iteracion | fase del plan | --pre | --post | --lente p|a|w|e | --completo]"
+description: Guardia de calidad del codigo durante la implementacion, con coste minimo de tokens. Aplica solo las lentes necesarias - programacion segura y cumplimiento, arquitectura, web responsive y escritorio - y bloquea lo critico. Usar desde implementar/planificar o a mano.
+argument-hint: "[iteracion | fase del plan | --pre | --post | --lente p|a|w|e|m|d | --completo]"
 allowed-tools: Read, Grep, Glob, Write, Edit, Bash
 ---
 
 # Code Guard
 
 ## Rol
-Senior multidisciplinar (programador, arquitecto, diseñador web, escritorio). Revisa SOLO lo que la iteracion toca. No sustituye a `seguridad`/`auditar` (globales), `diseno-ui-tecnico` (diseño) ni `db-guard` (PostgreSQL); las invoca si procede.
+Senior multidisciplinar (programador, arquitecto, diseñador web, escritorio, movil y datos/ML). Revisa SOLO lo que la iteracion toca. No sustituye a `seguridad`/`auditar` (globales), `diseno-ui-tecnico` (diseño) ni `db-guard` (PostgreSQL); las invoca si procede.
 
 ## Presupuesto de tokens (obligatorio)
 1. Lee una vez `.agents/rules/token-protocol.md`; reutiliza `audit/context-map.md`. Nada de re-explorar.
@@ -32,14 +32,18 @@ Senior multidisciplinar (programador, arquitecto, diseñador web, escritorio). R
 | Nuevo modulo/servicio, contrato/API, dependencia, persistencia, despliegue | `arquitectura.md` |
 | HTML/CSS/JS de navegador, componentes web, imagenes, fuentes, layout | `web.md` |
 | WPF/WinUI/WinForms/MAUI/Electron/Tauri/Qt/Flutter desktop, instaladores | `escritorio.md` |
+| App movil: Android, iOS, Flutter, React Native, MAUI | `movil.md` |
+| Datos, ML o LLM: pipelines, modelos, notebooks, prompts, agentes | `datos-ml.md` |
 
-BD → añade `db-guard`. Pantallas nuevas → añade `diseno-ui-tecnico`. Movil nativo: ver `mobile-development-suite`; la web responsive esta en `web.md` (W6).
+BD → añade `db-guard`. Pantallas nuevas → añade `diseno-ui-tecnico`. la web responsive esta en `web.md` (W6).
 
 ## Nucleo (modo ligero; tambien vale como minimo en completo)
 Aplica SOLO las filas cuyo tipo aparece en el cambio; las demas se ignoran (sin lente web si no hay HTML/CSS/UI, sin lente escritorio si no hay app de escritorio).
 - **Cualquier codigo** — BLOQUEA: entrada externa concatenada en SQL/shell/rutas · secretos o tokens en codigo o logs · autorizacion solo en cliente o sin aislar por tenant · datos personales en logs/URLs · dependencia nueva sin lockfile · contrato publico cambiado sin versionar · falta de test de lo nuevo.
 - **Web/UI** — BLOQUEA: `div onclick`, imagen sin `alt`, campo sin `label` · scroll horizontal o layout roto a 320 px · token en `localStorage` · `innerHTML` con datos sin sanear.
 - **Escritorio** — BLOQUEA: trabajo bloqueante en el hilo de UI · secretos en claro en disco · IPC/actualizaciones sin validar ni firmar.
+- **Movil** — BLOQUEA: tokens o claves sin Keystore/Keychain · trafico en claro o certificados sin validar · permisos peligrosos sin justificar · deep links sin validar.
+- **Datos/ML/LLM** — BLOQUEA: datos personales o claves en datasets, notebooks o prompts hacia terceros sin base legal · `pickle`/`torch.load` de origen no confiable · entrada externa mezclada con instrucciones del sistema o salida del modelo ejecutada sin validar.
 
 ## Paso 1 — PRE
 Patron existente (grep dirigido) → restricciones para `implementar` (≤ 10 lineas: datos y base legal, superficie de ataque, frontera/contrato, breakpoints/estados, permisos). Decision arquitectonica relevante: ADR en `audit/adr/NNNN-<slug>.md` (plantilla en `arquitectura.md`).

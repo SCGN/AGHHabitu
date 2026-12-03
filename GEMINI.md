@@ -16,3 +16,4 @@ Estilo de respuesta y eficiencia de tokens ya se cargan desde el CLAUDE.md/GEMIN
 3. Toda documentacion generada va a `/audit` (analisis) o `/plans` (planes de trabajo).
 4. PROHIBIDO `git push`: el agente de IA nunca debe ejecutarlo. `git commit` solo si se pide explicitamente.
 5. Eliminar archivos requiere peticion explicita o que sean artefactos generados por el propio agente.
+6. Archivos `.env`, `.pem`, `.key`, `id_rsa*` y `*credentials*`: se pueden crear, leer y modificar. Nunca mostrar al usuario valores sensibles completos (passwords, tokens, claves privadas, cadenas de conexion): solo los 4 primeros caracteres + longitud. Para listarlos por shell: `python -I .claude/hooks/env_mask.py [ruta]`.

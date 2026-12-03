@@ -18,6 +18,19 @@
 - **Mover/renombrar**: actualiza todas las referencias e imports en la misma operacion.
 - Nunca toques `.env`, secretos, credenciales ni artefactos de build.
 
+## Secretos
+- Contrasenas, claves, tokens, cadenas de conexion con credenciales, cookies de sesion y claves privadas **nunca se muestran completos**: ni en el chat, ni en informes de `/audit` o `/plans`, ni en logs, diffs o mensajes de commit.
+- Formato: los **4 primeros caracteres** + `...` + longitud, p. ej. `ghp_...(40)`. Si miden **menos de 12 caracteres**, solo `****(n)`.
+- Para localizar un secreto: `archivo:linea` y nombre de la variable, nunca el valor. Un secreto que llego al repositorio se considera comprometido: recomienda rotarlo.
+- Los scripts imprimen valores sensibles solo con enmascarado; el codigo que generes redacta en logs los campos `password`, `token`, `authorization`, `cookie`, `secret` y `key`.
+- Excepcion: un flujo de producto que deba entregar un secreto al propio usuario (p. ej. el generador de contrasenas) lo muestra completo solo a ese usuario y nunca lo registra.
+
+## Base de datos: acciones destructivas
+- Solo en la base de pruebas que el usuario nombre; en cualquier otra, genera la migracion pero no la ejecutes.
+- Antes: copia (`pg_dump`) restaurable y rama nueva. Nunca edites una migracion ya aplicada; toda migracion lleva `up` y `down`.
+- Renombra a `_legacy_*` antes de borrar; el `DROP` va en una migracion posterior y nunca con `CASCADE` sin listar lo que arrastra.
+- Antes de ejecutar muestra la lista exacta de tablas y filas afectadas y el nombre real de la BD, y espera confirmacion expresa a esa lista.
+
 ## Calidad
 - Todo cambio funcional lleva su test. Todo bug corregido lleva un test que lo reproduce.
 - Tras generar codigo: build + lint + tests, y corregir antes de dar por cerrado el encargo.

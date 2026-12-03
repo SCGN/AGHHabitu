@@ -16,7 +16,7 @@ Lee una sola vez `.agents/rules/token-protocol.md` y `.agents/rules/project-rule
 ## Procedimiento
 1. Inventario: revisa lo que ya haya (README, requisitos, `AGENTS.md`, `GEMINI.md`, `.agents/rules/`). Una sola lectura, sin repetirla en la respuesta.
 2. Pregunta SOLO si falta algo que impida decidir arquitectura o stack: tipo de proyecto, plataforma objetivo, escala esperada, restricciones de infraestructura o de equipo. Cualquier otra duda: decide con criterio senior y documenta la decision y su porque.
-3. Piensa en profundidad antes de escribir; el razonamiento va al documento, no al chat.
+3. Antes de redactar, enumera en el borrador cada decision (arquitectura, stack, datos) con su alternativa descartada y el motivo; el razonamiento va al documento, no al chat.
 4. Solucion mas simple que cumpla los requisitos. Cada elemento de complejidad anadida se justifica o se elimina.
 5. Escribe UN unico documento: `audit/auditoria-inicial.md`.
 6. Sin codigo de produccion. Fragmentos minimos solo para ilustrar una decision (forma de un endpoint, esquema de una tabla).

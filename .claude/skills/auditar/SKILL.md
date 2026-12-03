@@ -2,7 +2,7 @@
 name: auditar
 description: Auditoria de codigo sin modificarlo. Analiza, detecta problemas de arquitectura, legibilidad, seguridad y rendimiento, y documenta los hallazgos priorizados. Usar para revisiones de calidad antes de refactorizar o entregar.
 argument-hint: "[archivos o modulos a revisar] [alcance]"
-allowed-tools: Read, Grep, Glob, Bash(git log:*), Bash(git diff:*), Bash(git status:*)
+allowed-tools: Read, Grep, Glob, Write, Bash(git log:*), Bash(git diff:*), Bash(git status:*)
 ---
 
 # Auditoria de Codigo

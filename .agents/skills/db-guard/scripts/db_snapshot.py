@@ -22,6 +22,19 @@ import urllib.parse
 import urllib.request
 
 
+def mask_secret(value, visible=4, min_length=12):
+    """4 primeros caracteres + longitud; por debajo de min_length se oculta todo."""
+    value = value or ""
+    return f"****({len(value)})" if len(value) < min_length else f"{value[:visible]}...({len(value)})"
+
+
+def scrub(text, *secrets):
+    for secret in secrets:
+        if secret:
+            text = text.replace(secret, mask_secret(secret))
+    return text
+
+
 def read_env_file(path):
     values = {}
     if not os.path.isfile(path):
@@ -129,11 +142,15 @@ def main():
     if not database:
         sys.exit("La cadena no incluye BD: usa --db")
 
-    connection = psycopg2.connect(
-        dbname=database, host=parsed.hostname, port=parsed.port or 5432,
-        user=urllib.parse.unquote(parsed.username or ""), password=urllib.parse.unquote(parsed.password or ""),
-        connect_timeout=10, options="-c default_transaction_read_only=on",
-    )
+    user = urllib.parse.unquote(parsed.username or "")
+    password = urllib.parse.unquote(parsed.password or "")
+    try:
+        connection = psycopg2.connect(
+            dbname=database, host=parsed.hostname, port=parsed.port or 5432, user=user, password=password,
+            connect_timeout=10, options="-c default_transaction_read_only=on",
+        )
+    except psycopg2.Error as error:
+        sys.exit(f"Conexion fallida ({type(error).__name__}): {scrub(str(error).strip(), password, user, url)}")
     connection.autocommit = True
     schemas = [s.strip() for s in args.schemas.split(",") if s.strip()]
     tables = [t.strip() for t in args.tables.split(",") if t.strip()] if args.tables else None

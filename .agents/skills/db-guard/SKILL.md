@@ -1,6 +1,6 @@
 ---
 name: db-guard
-description: Guardia PostgreSQL durante la implementacion, con coste minimo de tokens. Antes y despues de cada iteracion que toque base de datos (migraciones, SQL, entidades ORM, repositorios, queries, roles), lee el esquema real de las tablas afectadas y aplica normativa PostgreSQL y de seguridad solo en lo que la iteracion cambia. Usar desde implementar/planificar o directamente.
+description: Guardia PostgreSQL durante la implementacion, con coste minimo de tokens. Antes y despues de cada iteracion que toque BD (migraciones, SQL, ORM, queries, roles) lee el esquema real de las tablas afectadas y aplica la normativa solo a lo que cambia.
 argument-hint: "[iteracion | fase del plan | --pre | --post]"
 allowed-tools: Read, Grep, Glob, Write, Edit, Bash
 ---
@@ -27,8 +27,8 @@ BLOQUEA: SQL concatenado con entrada externa · dinero en `float` · `timestamp`
 ## Paso 1 — PRE: estado real (solo lectura, solo tablas afectadas)
 1. `audit/db-schema-snapshot.md` si vigente (fecha, commit y tablas coherentes).
 2. Si falta o no cubre las tablas (las tablas ausentes en la BD son altas nuevas, no un error): `python -I .agents/skills/db-guard/scripts/db_snapshot.py --schemas <esquema> --tables <t1,t2>` (o `.claude/skills/...`). Resuelve la conexion por `DATABASE_URL` o Infisical (`INFISICAL_*` en `.env`), solo lectura, sin imprimir credenciales. Si la cadena no trae nombre de BD, usa el de `PGDATABASE`/`DB_NAME`/`DATABASE_NAME`/`DATABASE_DATABASE_NAME`/`DATABASE_TABLE` (nombre de la BD) en `.env`, plan o context-map con `--db`; NUNCA lo adivines: si no consta, declara el supuesto y sigue con el repo sin ejecutar el script.
-3. Migraciones/DDL/modelos del repo (grep de la tabla). Con `DATABASE_URL` en el entorno: `psql -X -A -c` sobre `pg_catalog`.
-4. Nunca `insert/update/delete/DDL`, nunca imprimas credenciales, nunca leas `.env` ni consultes Infisical a mano. Sin acceso: declara el supuesto en una linea.
+3. Migraciones/DDL/modelos del repo (grep de la tabla). Con `DATABASE_URL` en el entorno: `PGOPTIONS="-c default_transaction_read_only=on" psql -X -A -c` sobre `pg_catalog` (rol de solo lectura recomendado: `references/rol-solo-lectura.md`).
+4. Nunca `insert/update/delete/DDL`, nunca imprimas credenciales (solo 4 caracteres; ocultas si miden menos de 12), nunca leas `.env` ni consultes Infisical a mano. Sin acceso: declara el supuesto en una linea.
 
 ## Paso 2 — DISEÑO
 Aplica los bloques R# del tipo. Reutiliza tablas, tipos, enums y convencion de nombres. Entrega a `implementar` ≤ 8 lineas: tipo, constraints, indices, permisos, orden de migracion y reversa.

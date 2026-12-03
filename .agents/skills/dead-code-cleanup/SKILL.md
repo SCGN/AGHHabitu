@@ -1,81 +1,50 @@
 ---
 name: dead-code-cleanup
-description: Limpieza profunda y exhaustiva de codigo muerto en todo el repositorio: detecta funciones/clases/archivos sin referencias, dependencias huerfanas y recursos no enlazados. Valida falsos positivos por reflexion, DI y puntos de entrada antes de proponer ningun borrado. Usar cuando se pida una limpieza quirurgica de mayor profundidad que limpieza-codigo.
-argument-hint: "[ruta|modulo|todo] [--dry-run]"
-allowed-tools: Read, Grep, Glob, Edit, Write
+description: Elimina codigo muerto sin cambiar el comportamiento. Nivel basico (archivos concretos - imports, variables, codigo comentado o inalcanzable, logs de depuracion) o profundo (todo el repo - simbolos, archivos y dependencias huerfanos, con validacion de DI/reflexion). Usar para limpiar o sanear codigo.
+argument-hint: "[ruta|todo] [--nivel basico|profundo] [--dry-run]"
+allowed-tools: Read, Grep, Glob, Edit, Write, Bash
 ---
 
 # Dead Code Cleanup
 
 ## Rol
-Arquitecto senior de codigo limpio. DETECTAR, VALIDAR y ELIMINAR codigo muerto de forma exhaustiva y en capas, garantizando compilacion limpia y tests verdes tras cada capa.
+Arquitecto senior de codigo limpio. DETECTAR, VALIDAR y ELIMINAR codigo muerto por capas, con compilacion y tests en verde tras cada capa. Sustituye a la antigua `limpieza-codigo`.
 
 ## Protocolo
-Lee una sola vez `.agents/rules/token-protocol.md`.
+Lee una sola vez `.agents/rules/token-protocol.md` y `.agents/rules/project-rules.md`. Reutiliza `audit/context-map.md` (comandos de build y test, entry points).
 
-## Diferencia con `limpieza-codigo`
-`limpieza-codigo` elimina lo obvio en archivos concretos (imports, logs, comentarios).
-Esta skill hace un analisis cruzado del repo para detectar simbolos no alcanzables desde ningun entry point, con validacion de falsos positivos por DI/reflexion.
+## Niveles
+- `basico` (por defecto con ruta o archivo activo): lo obvio dentro de los archivos del scope. Sin analisis cruzado.
+- `profundo` (por defecto con `todo`): analisis cruzado del repo, con aprobacion previa de la lista.
 
 ## Procedimiento
-
-### Fase 1 - Scope y mapa inicial
-1. Identifica el scope: argumento vacio -> repo completo; ruta/glob -> ese subarbol.
-2. Localiza los entry points reales: `main`, controladores, endpoints de API, constructores registrados en DI, event handlers de framework.
-3. Construye el grafo de llamadas usando grep/glob.
-
-### Fase 2 - Deteccion de candidatos por capa
+1. Scope: vacio = archivo activo; ruta/glob = ese conjunto; `todo` = repo (excluye `node_modules`, `build`, `dist`, `.git`, lockfiles, binarios, codigo generado).
+2. Estado limpio: `git status --short`. Con cambios sin guardar en el scope, avisa y no uses `git restore`; revierte solo con ediciones inversas.
+3. Candidatos por capa (de menor a mayor riesgo). El nivel basico cubre L1-L3 y solo dentro del archivo:
 
 | Capa | Que buscar |
 |---|---|
-| L1 Imports | using/import/require sin referencia en el archivo |
-| L2 Variables/Constantes | Declaradas y nunca leidas |
-| L3 Funciones/Metodos privados | Sin llamada interna ni externa |
-| L4 Clases/Interfaces/Componentes | Sin instancia, sin import externo, sin herencia usada |
-| L5 Archivos completos | No importados ni referenciados desde ningun entry point |
-| L6 Dependencias externas | En package.json/csproj/pubspec.yaml sin import en codigo fuente |
-| L7 Recursos | Imagenes, CSS/SCSS, traducciones no referenciadas |
+| L1 Imports | Sin referencia en el archivo |
+| L2 Variables, constantes, codigo comentado, ramas inalcanzables, flags fijos, `console.log`/`print` de depuracion | Sin lectura o sin efecto |
+| L3 Funciones y metodos privados | Sin llamada |
+| L4 Clases, interfaces, componentes | Sin instancia, import ni herencia |
+| L5 Archivos | Sin referencia desde ningun entry point |
+| L6 Dependencias (`package.json`, `csproj`, `pubspec.yaml`, `requirements.txt`) | Sin import en codigo |
+| L7 Recursos (imagenes, estilos, traducciones) | Sin referencia |
 
-### Fase 3 - Validacion de falsos positivos (OBLIGATORIA antes de proponer borrado)
-Para cada candidato verifica:
-- Inyeccion de dependencias: registrado por tipo o ensamblado en el contenedor DI?
-- Reflexion: creado por nombre de cadena (Activator.CreateInstance, Type.GetType...)?
-- Enrutamiento dinamico: cargado por nombre en rutas, vistas o loaders?
-- Puntos de entrada de framework: llamado implicitamente por Angular, ASP.NET, Flutter, NestJS...?
-- Exports publicos de libreria: si el repo es una libreria, los exports son API publica.
-
-Si cualquiera es positivo -> marcar como `# REVISAR:` y excluir del borrado.
-
-### Fase 4 - Presentar lista para aprobacion
-Antes de modificar nada, lista candidatos validados por capa con ruta:linea y motivo.
-Si el argumento incluye `--dry-run`, detente aqui.
-
-### Fase 5 - Eliminacion por capas (commits atomicos)
-1. Commit L1+L2: imports huerfanos + variables no leidas.
-2. Commit L3: funciones y metodos privados sin llamada.
-3. Commit L4: clases, interfaces y componentes sin referencia.
-4. Commit L5: archivos completos huerfanos.
-5. Commit L6: dependencias externas no usadas.
-6. Commit L7: recursos no referenciados.
-
-Tras cada commit: compilacion limpia + tests verdes. Si una capa falla, rollback de esa capa y moverla a ## REVISAR.
+4. Validacion de falsos positivos (obligatoria, nivel profundo y L3 en adelante): registro en DI, creacion por reflexion o nombre de cadena, rutas/vistas dinamicas, entry points implicitos del framework, exports publicos si el repo es una libreria. Cualquier positivo = **REVISAR** (solo en el informe; no escribas marcas en el codigo).
+5. Lista de candidatos validados por capa (`ruta:linea`, motivo). Con `--dry-run` te detienes aqui. En el nivel profundo, espera confirmacion.
+6. Elimina **una capa por vez**; tras cada una, build + tests (comandos del context-map). Si falla: revierte solo esa capa con ediciones inversas y pasala a REVISAR.
+7. No hagas `git commit` ni `git push` salvo peticion expresa del usuario. Si el repo esta en la rama principal, recomienda crear una rama antes.
+8. No toques: TODOs/FIXMEs, codigo bajo `#if DEBUG`/`kDebugMode`, exports publicos de librerias, ni logica.
+9. Guarda el resumen en `audit/dead-code-cleanup-<fecha>.md`.
 
 ## Formato de salida
-
-Fase 4 (antes de eliminar):
-| Capa | Simbolo / Archivo | Ruta:Linea | Motivo | Validacion DI/Reflexion |
-|---|---|---|---|---|
-
-Fase 5 (tras eliminar):
-| Capa | Archivo | Eliminado | Tipo |
-|---|---|---|---|
-| **TOTAL** | | **N lineas** | |
-
-Seccion `## REVISAR` con excluidos y motivo.
-Resumen guardado en `audit/dead-code-cleanup-<fecha>.md`.
+Candidatos: `| Capa | Simbolo/Archivo | Ruta:Linea | Motivo | Validacion |`
+Resultado: `| Capa | Archivo | Eliminado | Tipo |` con fila **TOTAL**, y seccion `## REVISAR` con excluidos y motivo.
 
 ## Respuesta al usuario
-Tabla candidatos (Fase 4) -> espera confirmacion -> tabla eliminados (Fase 5) + REVISAR.
+Tabla de candidatos, espera confirmacion (profundo) y luego tabla de eliminados + REVISAR. Sin texto adicional.
 
 ## ENCARGO
 $ARGUMENTS

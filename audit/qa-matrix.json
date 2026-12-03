@@ -1,29 +1,13 @@
 {
   "version": "1.1.0",
-  "ultima_actualizacion": "2026-09-30T19:30:30Z",
+  "ultima_actualizacion": "2026-12-03T13:28:15Z",
   "resumen": {
-    "total_verificaciones": 7,
-    "automatizadas": 5,
-    "manuales_o_ui": 2,
-    "total_tests_unitarios": 84,
+    "total_verificaciones": 0,
+    "automatizadas": 0,
+    "manuales_o_ui": 0,
+    "total_tests_unitarios": 0,
     "regresiones_abiertas": 0
   },
-  "modulos": [
-    {
-      "nombre": "login-autonomo",
-      "verificaciones": [
-        { "id": "LOGIN-01", "descripcion": "Arranque de la app sin NG0203 (inject antes de await en el inicializador)", "tipo": "ui", "estado": "ok" },
-        { "id": "LOGIN-02", "descripcion": "Ruta protegida redirige a /login?redirect=...", "tipo": "ui", "estado": "ok" },
-        { "id": "LOGIN-03", "descripcion": "Login usuario/contraseña contra Flowbase; credenciales erróneas muestran el mensaje del servidor", "tipo": "automatizada", "estado": "ok" },
-        { "id": "LOGIN-04", "descripcion": "Botón oficial de Google se renderiza si config.json trae googleClientId", "tipo": "automatizada", "estado": "ok" },
-        { "id": "LOGIN-05", "descripcion": "loginWithGoogle reenvía el idToken a /auth/google y establece la sesión (spec)", "tipo": "automatizada", "estado": "ok" },
-        { "id": "LOGIN-06", "descripcion": "Suite cliente (vitest)", "tipo": "automatizada", "estado": "ok", "tests": 36 },
-        { "id": "LOGIN-07", "descripcion": "Suite servidor (integración)", "tipo": "automatizada", "estado": "ok", "tests": 48 }
-      ]
-    }
-  ],
-  "historico": [
-    { "fecha": "2026-09-24", "cambio": "Login con Google copiado de FlowDocument y corrección NG0203 en app.config.ts", "cliente": "35/35", "servidor": "48/48", "regresiones": 0 },
-    { "fecha": "2026-09-30", "cambio": "Ejecución de QA completa (client + server)", "cliente": "36/36", "servidor": "48/48", "regresiones": 0 }
-  ]
+  "modulos": [],
+  "historico": []
 }

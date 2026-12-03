@@ -14,7 +14,7 @@ QA Engineer Senior. VALIDAR el estado real del proyecto y garantizar que nada pr
 Lee una sola vez `.agents/rules/token-protocol.md`. Carga `audit/qa-matrix.json` y el ultimo `audit/qa_report.md` como estado historico.
 
 ## Procedimiento
-1. Si existe `run-qa.ps1`, ejecutalo; es el ejecutor canonico del proyecto. Si no, usa los comandos del `audit/context-map.md` o de los manifiestos.
+1. Ejecuta el ejecutor canonico del proyecto: `bash run-qa.sh` (Linux, macOS, Git Bash) o `.un-qa.ps1` (Windows). Ambos aceptan omitir lint o tests y filtrar. Si no existe ninguno, usa los comandos del `audit/context-map.md` o de los manifiestos.
 2. Compila y ejecuta la suite completa (`dotnet test`, `npm test`, `pytest`, `flutter test`, segun stack) mas el linter.
 3. Recorre cada modulo registrado en la matriz y certifica su estado: cero regresiones es el criterio de aprobado.
 4. Incorpora a la matriz las funcionalidades, reglas o correcciones nuevas de esta sesion.

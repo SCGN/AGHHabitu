@@ -1,8 +1,8 @@
 ---
 name: seguridad
-description: Auditoria integral y escaneo de vulnerabilidades en toda la aplicacion para cualquier lenguaje y stack (OWASP Top 10, CWE/SANS 25, SAST, SCA, logica de negocio y configuracion). Usar cuando se invoque "seguridad" o se requiera auditar fallos de seguridad y generar un informe detallado en markdown para desarrolladores.
-argument-hint: "[modulo o ruta opcional] [completo|rapido]"
-allowed-tools: Read, Grep, Glob, Bash(git log:*), Bash(git diff:*), Bash(git status:*), Bash(npm audit:*), Bash(pip-audit:*), Bash(cargo audit:*), Bash(govulncheck:*)
+description: Auditoria de seguridad de la aplicacion para cualquier stack (OWASP Top 10, CWE, SAST, SCA, secretos, configuracion e IaC). Completa o solo sobre los cambios de la rama (--diff). Genera un informe accionable en audit/. Usar para auditar fallos de seguridad.
+argument-hint: "[modulo o ruta] [completo|rapido] [--diff [base]]"
+allowed-tools: Read, Grep, Glob, Write, Bash(python -I:*), Bash(git log:*), Bash(git diff:*), Bash(git status:*), Bash(npm audit:*), Bash(pip-audit:*), Bash(cargo audit:*), Bash(govulncheck:*)
 ---
 
 # Auditoria de Seguridad y Analisis de Vulnerabilidades
@@ -14,6 +14,7 @@ Auditor de Seguridad Senior / Pentester de Codigo Fuente (SAST & SCA). Analiza e
 Lee una sola vez `.agents/rules/token-protocol.md` y `.agents/rules/project-rules.md`. Reutiliza `audit/context-map.md` si existe para no re-explorar el mapa de rutas.
 
 ## Procedimiento
+0. **Alcance**: por defecto el modulo o repo indicado. Con `--diff [base]` (por defecto la rama principal) audita solo lo cambiado: `git diff --name-only <base>...HEAD` mas el arbol de trabajo, y sus consumidores directos (grep de los simbolos tocados). Indica en el informe que el alcance fue parcial.
 1. **Delimitacion y Taint Analysis**:
    - Rastrea puntos de entrada de datos no confiables (*sources*: rutas HTTP, headers, WebSockets, subida de ficheros, argumentos CLI, base de datos).
    - Sigue el flujo hacia puntos criticos de ejecucion (*sinks*: consultas SQL/NoSQL, ejecucion de comandos, deserializacion, inclusion de ficheros, manipulacion de DOM/templates, llamadas de red salientes).
@@ -29,6 +30,8 @@ Lee una sola vez `.agents/rules/token-protocol.md` y `.agents/rules/project-rule
      - **Dependencias y Cadena de Suministro (A06)**: Componentes vulnerables y lockfiles manipulados.
      - **Autenticacion y Sesiones (A07)**: Fallos en JWT (claves debiles, falta de expiracion/claims), cookies sin `HttpOnly/Secure/SameSite`.
      - **Logs, Integridad y SSRF (A08-A10)**: PII/tokens en logs, peticiones salientes a IPs privadas/metadata de cloud (`169.254.169.254`).
+
+   - **Secretos y configuracion de infraestructura**: ejecuta `python -I .claude/hooks/secret_guard.py --scan` (o `.agents/...`) y revisa Dockerfile, compose y CI (imagenes sin fijar, `USER root`, secretos en workflows, permisos amplios). Un secreto en el repo se considera comprometido: recomienda rotarlo.
 
 3. **Verificacion y Filtrado de Falsos Positivos**:
    - Cada vulnerabilidad debe incluir un escenario de reproduccion logico o payload de ataque concreto. Si no es explotable en el contexto real, descartala o clasificala como advertencia menor.
@@ -52,6 +55,7 @@ Lee una sola vez `.agents/rules/token-protocol.md` y `.agents/rules/project-rule
 
 ## Reglas
 - Sin hallazgos inventados o genericos: referencia siempre `archivo:linea` real y causa concreta.
+- Secretos hallados: ruta, linea, tipo y valor enmascarado (regla de secretos de `project-rules.md`); nunca el valor. Recomienda rotarlo.
 - El codigo de remediacion debe ser el fragmento minimo necesario y listo para ser aplicado por un desarrollador senior.
 
 ## Respuesta al usuario
