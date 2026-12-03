@@ -61,7 +61,7 @@ abstract class FormPage {
     <a class="skip-link" href="#main">Saltar al contenido</a>
     <header class="shell-header">
       <button class="btn small" type="button" aria-label="Mostrar u ocultar el menú lateral" [attr.aria-expanded]="!collapsed()" aria-controls="side-nav" (click)="collapsed.set(!collapsed())">☰</button>
-      <strong class="brand">AGHHabitu</strong>
+      <strong class="brand"><img class="brand-logo" src="brand/logo-64.png" srcset="brand/logo-128.png 2x" width="28" height="28" alt="">AGHHabitu</strong>
       @if (session.accounts().length > 1) {
         <label class="org-select"><span class="sr-only">Cuenta activa</span>
           <select (change)="switchAccount($any($event.target).value)">
