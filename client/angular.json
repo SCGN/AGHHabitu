@@ -70,7 +70,10 @@
           },
           "defaultConfiguration": "development",
           "options": {
-            "port": 4203
+            "port": 4203,
+            "headers": {
+              "Content-Security-Policy": "frame-ancestors http://localhost:4200"
+            }
           }
         },
         "test": {

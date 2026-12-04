@@ -66,6 +66,33 @@ function sessionMarker(value?: boolean): boolean {
   }
 }
 
+const HANDOFF_KEY = `${SESSION_KEY}.handoff`;
+/** Pausas entre reintentos cuando la API de la app no contesta (arranque lento, reinicio). */
+const RETRY_DELAYS_MS = [1000, 2000, 4000];
+/** Espera máxima a que GradualHQ responda a la petición de traspaso. */
+const PARENT_TIMEOUT_MS = 3000;
+
+/** Sesión abierta por traspaso desde GradualHQ: solo vive en esta pestaña (sessionStorage), así que una URL directa nunca la hereda. */
+function handoffMarker(value?: boolean): boolean {
+  try {
+    if (value === true) sessionStorage.setItem(HANDOFF_KEY, '1');
+    else if (value === false) sessionStorage.removeItem(HANDOFF_KEY);
+    return sessionStorage.getItem(HANDOFF_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** Resultado de pedir un traspaso a GradualHQ: `silent` = el host no respondió; `network` = la API de la app no contestó. */
+type ParentHandoff = 'opened' | 'rejected' | 'network' | 'silent';
+
+function describeHandoffError(error: unknown): string {
+  if (error instanceof AuthError) return error.message;
+  return 'No se pudo contactar con la aplicación. Comprueba que está en marcha e inténtalo de nuevo.';
+}
+
 /** Lee y retira de la URL el código de traspaso (`?handoff=`): no debe quedar en el historial ni en los enlaces que se copien. */
 export function takeHandoffCode(): string | null {
   try {
@@ -159,8 +186,13 @@ export class IamSession implements HabituSession {
     return (body && 'data' in body ? body.data : body) as T;
   }
 
+  /** Una sesión de login propio persiste en el dispositivo; la de traspaso solo en la pestaña (nunca las dos). */
+  private markSession(kind: 'login' | 'handoff'): void {
+    sessionMarker(kind === 'login');
+    handoffMarker(kind === 'handoff');
+  }
+
   private apply(payload: SessionPayload): void {
-    sessionMarker(true);
     this.accessToken = payload.accessToken;
     this.expiresAt = Date.now() + payload.expiresIn * 1000;
     this._profile.set(payload.user);
@@ -171,7 +203,7 @@ export class IamSession implements HabituSession {
   }
 
   /** Abre la sesión con el código de un solo uso que GradualHQ entregó al navegador; el servidor lo canjea con el host. */
-  async acceptHandoff(code: string, remember = true): Promise<void> {
+  async acceptHandoff(code: string, remember = false): Promise<void> {
     const payload = await this.request<SessionPayload & { params?: Record<string, string> }>('/auth/host-handoff', { method: 'POST', body: JSON.stringify({ code, remember }) });
     try {
       if (payload.activeAccountId) localStorage.setItem(ACCOUNT_KEY, payload.activeAccountId);
@@ -179,35 +211,101 @@ export class IamSession implements HabituSession {
       // sin almacenamiento local: la cuenta activa es la que devuelve el servidor
     }
     this.apply(payload);
+    this.markSession('handoff');
     this.hostParams.set(payload.params ?? {});
     this.handoffError.set(null);
     if (!this.isAuthenticated()) throw new AuthError('La cuenta no pertenece a ninguna organización', 403);
   }
 
+  /** ¿Está la app dentro de un iframe (de GradualHQ)? */
+  get embedded(): boolean {
+    return typeof window !== 'undefined' && window.parent !== window;
+  }
+
+  /** Canjea el código de la URL; si la API no contesta lo reintenta (el código no se consume si la petición no llegó). */
+  private async acceptUrlCode(code: string): Promise<boolean> {
+    for (let attempt = 0; ; attempt++) {
+      try {
+        await this.acceptHandoff(code);
+        return true;
+      } catch (error) {
+        const retry = !(error instanceof AuthError) && attempt < RETRY_DELAYS_MS.length;
+        if (!retry) {
+          this.handoffError.set(describeHandoffError(error));
+          return false;
+        }
+        await sleep(RETRY_DELAYS_MS[attempt]!);
+      }
+    }
+  }
+
   /** Dentro del iframe de GradualHQ: pide un código nuevo al host (solo se acepta de su origen y de la ventana padre). */
-  private requestParentHandoff(): Promise<boolean> {
-    if (typeof window === 'undefined' || window.parent === window) return Promise.resolve(false);
+  private requestParentHandoffOnce(): Promise<ParentHandoff> {
+    if (!this.embedded) return Promise.resolve('silent');
     const origin = this.config.config().hostOrigin;
     return new Promise((resolve) => {
-      const finish = (ok: boolean) => {
+      const finish = (outcome: ParentHandoff) => {
         window.removeEventListener('message', onMessage);
         clearTimeout(timer);
-        resolve(ok);
+        resolve(outcome);
       };
       const onMessage = (event: MessageEvent) => {
         if (event.origin !== origin || event.source !== window.parent) return;
         const data = event.data as { type?: string; code?: unknown } | null;
         if (data?.type !== 'gradualhq:handoff' || typeof data.code !== 'string') return;
-        this.acceptHandoff(data.code).then(() => finish(true), () => finish(false));
+        window.removeEventListener('message', onMessage);
+        clearTimeout(timer);
+        this.acceptHandoff(data.code).then(
+          () => resolve('opened'),
+          (error) => {
+            this.handoffError.set(describeHandoffError(error));
+            resolve(error instanceof AuthError ? 'rejected' : 'network');
+          },
+        );
       };
-      const timer = setTimeout(() => finish(false), 5000);
+      const timer = setTimeout(() => finish('silent'), PARENT_TIMEOUT_MS);
       window.addEventListener('message', onMessage);
       window.parent.postMessage({ type: 'gradualhq:handoff-request' }, origin);
     });
   }
 
+  /** Pide el traspaso a GradualHQ, con reintentos si la API de la app no contesta. */
+  private async requestParentHandoff(): Promise<ParentHandoff> {
+    for (let attempt = 0; ; attempt++) {
+      const outcome = await this.requestParentHandoffOnce();
+      if (outcome !== 'network' || attempt >= RETRY_DELAYS_MS.length) return outcome;
+      await sleep(RETRY_DELAYS_MS[attempt]!);
+    }
+  }
+
+  /** Acción del botón «Reintentar»: vuelve a pedir el acceso a GradualHQ. */
+  async retryHandoff(): Promise<boolean> {
+    this.handoffError.set(null);
+    const outcome = await this.requestParentHandoff();
+    if (outcome === 'silent') this.handoffError.set('GradualHQ no ha respondido. Vuelve a abrir la aplicación desde GradualHQ.');
+    return outcome === 'opened';
+  }
+
+  /** Contador de cierres de sesión ordenados por GradualHQ: la raíz de la app lo observa para volver al login. */
+  readonly hostLogouts = signal(0);
+  private listeningForHostLogout = false;
+
+  private listenForHostLogout(): void {
+    if (!this.embedded || this.listeningForHostLogout) return;
+    this.listeningForHostLogout = true;
+    const origin = this.config.config().hostOrigin;
+    window.addEventListener('message', (event: MessageEvent) => {
+      if (!this.embedded || event.origin !== origin || event.source !== window.parent) return;
+      if ((event.data as { type?: string } | null)?.type !== 'gradualhq:logout') return;
+      void this.logout()
+        .catch(() => undefined)
+        .then(() => this.hostLogouts.update((count) => count + 1));
+    });
+  }
+
   private clear(): void {
     sessionMarker(false);
+    handoffMarker(false);
     this.accessToken = null;
     this.expiresAt = 0;
     this._profile.set(null);
@@ -220,7 +318,7 @@ export class IamSession implements HabituSession {
       .then((target) => fetch(`${target.base}/auth/refresh`, { method: 'POST', credentials: target.credentials }))
       .then(async (response) => {
         if (!response.ok) {
-          if (await this.requestParentHandoff()) return true;
+          if ((await this.requestParentHandoff()) === 'opened') return true;
           this.clear();
           return false;
         }
@@ -232,20 +330,17 @@ export class IamSession implements HabituSession {
     return this.renewing;
   }
 
-  /** ¿Hay ya una sesión (cookie de refresh válida)? Se llama al arrancar. */
+  /**
+   * ¿Hay ya una sesión? Se llama al arrancar. Dentro de GradualHQ manda el host: se canjea el código de la URL o se pide uno nuevo, y la cookie
+   * propia solo se usa si el host no responde. Fuera de GradualHQ solo vale el login propio de esta app (nunca una sesión de traspaso de otra pestaña).
+   */
   async restore(): Promise<void> {
     try {
+      this.listenForHostLogout();
       const code = takeHandoffCode();
-      if (code) {
-        try {
-          await this.acceptHandoff(code);
-          return;
-        } catch (error) {
-          this.handoffError.set(error instanceof Error ? error.message : 'No se pudo abrir la sesión desde GradualHQ');
-        }
-      }
-      if (sessionMarker()) await this.renewSession();
-      else await this.requestParentHandoff();
+      if (code && (await this.acceptUrlCode(code))) return;
+      if (this.embedded && (await this.requestParentHandoff()) !== 'silent') return;
+      if (sessionMarker() || handoffMarker()) await this.renewSession();
     } finally {
       this.restored.set(true);
     }
@@ -256,6 +351,7 @@ export class IamSession implements HabituSession {
     const result = await this.request<SessionPayload | MfaChallenge>('/auth/login', { method: 'POST', body: JSON.stringify({ email, password, remember }) });
     if ('mfaRequired' in result) return result;
     this.apply(result);
+    this.markSession('login');
     if (!this.isAuthenticated()) throw new AuthError('La cuenta no pertenece a ninguna organización', 403);
     return null;
   }
@@ -263,11 +359,13 @@ export class IamSession implements HabituSession {
   /** Acceso con el código OAuth de Google (el servidor lo canjea y valida). */
   async loginWithGoogle(code: string, remember = true): Promise<void> {
     this.apply(await this.request<SessionPayload>('/auth/google', { method: 'POST', body: JSON.stringify({ code, remember }) }));
+    this.markSession('login');
     if (!this.isAuthenticated()) throw new AuthError('La cuenta no pertenece a ninguna organización', 403);
   }
 
   async completeMfa(challenge: string, code: string): Promise<void> {
     this.apply(await this.request<SessionPayload>('/auth/login/mfa', { method: 'POST', body: JSON.stringify({ challenge, code }) }));
+    this.markSession('login');
     if (!this.isAuthenticated()) throw new AuthError('La cuenta no pertenece a ninguna organización', 403);
   }
 

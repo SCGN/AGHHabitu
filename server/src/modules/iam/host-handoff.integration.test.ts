@@ -101,12 +101,28 @@ describe('traspaso de sesión desde GradualHQ (PostgreSQL real)', () => {
     assert.equal(await h.prisma.iamUser.count({ where: { EmailNormalized: c.email } }), 1);
   });
 
-  test('un usuario local con el mismo correo SIN verificar y otro id no se vincula: 409', async () => {
+  test('un usuario local con el mismo correo SIN verificar se adopta: el host ya verificó el correo y la contraseña que fijó un tercero se anula', async () => {
     const c = claims();
-    await h.prisma.iamUser.create({ data: { Email: c.email, EmailNormalized: c.email, DisplayName: 'Local', Status: 'active' } });
+    const local = await h.prisma.iamUser.create({ data: { Email: c.email, EmailNormalized: c.email, DisplayName: 'Local', PasswordHash: 'hash-de-un-tercero', Status: 'pending' } });
     const res = await enter(offer(c));
-    assert.equal(res.statusCode, 409);
-    assert.equal(res.json().error.code, 'HANDOFF_ACCOUNT_CONFLICT');
+    assert.equal(res.statusCode, 200, res.body);
+    const adopted = await h.prisma.iamUser.findUniqueOrThrow({ where: { Id: local.Id } });
+    assert.equal(adopted.PasswordHash, null);
+    assert.equal(adopted.Status, 'active');
+    assert.ok(adopted.EmailVerifiedAt);
+    const identity = await h.prisma.iamUserIdentity.findUniqueOrThrow({ where: { Provider_ProviderSubject: { Provider: 'gradualhq', ProviderSubject: c.sub } } });
+    assert.equal(identity.UserId, local.Id);
+    assert.equal(await h.prisma.iamUser.count({ where: { EmailNormalized: c.email } }), 1);
+    const login = await h.app.inject({ method: 'POST', url: '/api/v1/auth/login', payload: { email: c.email, password: 'hash-de-un-tercero', remember: false } });
+    assert.equal(login.statusCode, 401, 'la contraseña anterior ya no sirve');
+  });
+
+  test('si el host declara el correo sin verificar no se crea ni se vincula nada', async () => {
+    const c = claims({ emailVerified: false });
+    const res = await enter(offer(c));
+    assert.equal(res.statusCode, 403);
+    assert.equal(res.json().error.code, 'HANDOFF_EMAIL_UNVERIFIED');
+    assert.equal(await h.prisma.iamUser.count({ where: { EmailNormalized: c.email } }), 0);
     assert.equal(await h.prisma.iamUserIdentity.count({ where: { Provider: 'gradualhq', ProviderSubject: c.sub } }), 0);
   });
 

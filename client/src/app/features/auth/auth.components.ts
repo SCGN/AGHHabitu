@@ -206,9 +206,13 @@ export class GoogleButtonComponent extends FormPage {
   template: `
     <main class="auth-page">
       <form class="card auth-card" [formGroup]="form" (ngSubmit)="submit()">
+        <img class="auth-brand-logo" src="brand/logo-256.png" srcset="brand/logo-512.png 2x" width="128" height="128" alt="">
         <h1>AGHHabitu</h1>
         <p class="muted">Inicia sesión</p>
-        @if (session.handoffError(); as notice) { <p class="error" role="alert">{{ notice }}</p> }
+        @if (session.handoffError(); as notice) {
+          <p class="error" role="alert">{{ notice }}</p>
+          @if (session.embedded) { <button class="btn" type="button" (click)="retryHandoff()" [disabled]="busy()">Reintentar acceso con GradualHQ</button> }
+        }
         <label class="field">Correo electrónico<input type="email" formControlName="email" autocomplete="username" /></label>
         <label class="field">Contraseña<input type="password" formControlName="password" autocomplete="current-password" /></label>
         <label class="check"><input type="checkbox" formControlName="remember" /> Recordarme en este dispositivo</label>
@@ -236,6 +240,12 @@ export class LoginComponent extends FormPage {
     code: [''],
   });
   protected readonly challenge = signal<string | null>(null);
+
+  protected async retryHandoff(): Promise<void> {
+    await this.run(async () => {
+      if (await this.session.retryHandoff()) await this.router.navigateByUrl(safeRedirect(this.route.snapshot.queryParamMap.get('redirect')));
+    }, 'No se ha podido abrir la sesión desde GradualHQ');
+  }
 
   protected async submit(): Promise<void> {
     if (this.form.invalid) return;

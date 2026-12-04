@@ -1,5 +1,5 @@
 import type { Db as Database } from '../../shared/prisma';
-import { AppError, BadRequestError, ConflictError, ForbiddenError, ServiceUnavailableError, UnauthorizedError } from '../../platform/errors';
+import { AppError, BadRequestError, ForbiddenError, ServiceUnavailableError, UnauthorizedError } from '../../platform/errors';
 import { HostCallError } from '../../platform/host-client';
 import type { HandoffRedeemResponse } from '../../platform/contracts/auth';
 import { normalizeEmail } from './mailer';
@@ -26,8 +26,9 @@ export const accountRoleOf = (hostRole: string): 'admin' | 'user' | 'viewer' => 
  * «Manda el host»: el usuario y la organización del host son la identidad de referencia. La cuenta local reutiliza **los mismos ids**
  * (usuario = `sub`, cuenta = id de la organización) para que los permisos, proyectos y eventos del host apunten a las mismas filas.
  * Se vincula por identidad `gradualhq` y, la primera vez, por el correo (el host ya lo ha verificado). Si ese correo tiene una cuenta
- * local verificada con otro id se vincula a ella por identidad (conserva su id y sus datos; nunca se elimina). Si no está verificada no se
- * vincula, para que nadie se adelante registrando el correo de otra persona.
+ * local verificada con otro id se vincula a ella por identidad (conserva su id y sus datos; nunca se elimina). Si no está verificada, el host (que sí
+ * verificó el correo) se adelanta: la cuenta se adopta con la contraseña anulada, así que quien la registró sin ser dueño del correo no
+ * puede entrar. Si el host declara el correo sin verificar no se vincula ni se crea nada.
  */
 export function createHostHandoffService(deps: HostHandoffDeps) {
   const { prisma } = deps;
@@ -49,14 +50,14 @@ export function createHostHandoffService(deps: HostHandoffDeps) {
     const linked = await prisma.iamUserIdentity.findUnique({ where: { Provider_ProviderSubject: { Provider: HOST_PROVIDER, ProviderSubject: claims.sub } } });
     if (linked) return linked.UserId;
 
+    if (claims.emailVerified === false) {
+      throw new ForbiddenError('GradualHQ aún no ha verificado tu correo. Verifícalo allí para entrar en esta aplicación.', 'HANDOFF_EMAIL_UNVERIFIED');
+    }
     const emailNormalized = normalizeEmail(claims.email);
     const existing = await prisma.iamUser.findUnique({ where: { EmailNormalized: emailNormalized } });
     if (existing) {
-      if (existing.Id !== claims.sub && !existing.EmailVerifiedAt) {
-        throw new ConflictError(
-          'Existe en esta aplicación una cuenta con ese correo sin verificar. Verifica su correo en la aplicación para poder vincularla.',
-          'HANDOFF_ACCOUNT_CONFLICT',
-        );
+      if (!existing.EmailVerifiedAt) {
+        await prisma.iamUser.update({ where: { Id: existing.Id }, data: { PasswordHash: null, EmailVerifiedAt: now(), Status: existing.Status === 'pending' ? 'active' : existing.Status } });
       }
       await prisma.iamUserIdentity.create({ data: { UserId: existing.Id, Provider: HOST_PROVIDER, ProviderSubject: claims.sub, EmailAtLink: claims.email } });
       return existing.Id;

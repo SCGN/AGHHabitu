@@ -9,10 +9,15 @@ export interface Mailer {
   send(mail: Mail): Promise<void>;
 }
 
-/** Sin SMTP configurado el correo no sale: se registra solo el asunto, nunca el cuerpo (contiene enlaces de un solo uso). */
+/**
+ * Sin SMTP configurado el correo no sale. Fuera de desarrollo se registra solo el asunto: el cuerpo lleva enlaces de un solo uso.
+ * En desarrollo se muestra entero para poder completar el alta y la recuperación sin servidor de correo.
+ */
 export const consoleMailer: Mailer = {
   async send(mail) {
-    console.warn(`[correo] sin SMTP configurado: no se envía «${mail.subject}» a ${mail.to}`);
+    const body = process.env['NODE_ENV'] === 'development' ? `
+${mail.text}` : '';
+    console.warn(`[correo] sin SMTP configurado: no se envía «${mail.subject}» a ${mail.to}${body}`);
   },
 };
 

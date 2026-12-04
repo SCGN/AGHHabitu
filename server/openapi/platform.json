@@ -1480,10 +1480,12 @@
         "properties": {
           "code": {
             "type": "string",
-            "minLength": 20
+            "minLength": 20,
+            "nullable": true
           },
           "expiresAt": {
-            "type": "string"
+            "type": "string",
+            "nullable": true
           },
           "orgSlug": {
             "type": "string",
@@ -1539,6 +1541,9 @@
           },
           "locale": {
             "type": "string"
+          },
+          "emailVerified": {
+            "type": "boolean"
           },
           "org": {
             "type": "object",
@@ -1899,6 +1904,10 @@
             ]
           },
           "apiBaseUrl": {
+            "type": "string",
+            "nullable": true
+          },
+          "failoverAppKey": {
             "type": "string",
             "nullable": true
           },

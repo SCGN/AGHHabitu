@@ -24,6 +24,7 @@ describe('IamSession: identidad propia', () => {
     fetchMock.mockReset();
     vi.stubGlobal('fetch', fetchMock);
     localStorage.clear();
+    sessionStorage.clear();
     TestBed.configureTestingModule({});
     session = TestBed.inject(IamSession);
   });
@@ -229,6 +230,7 @@ describe('IamSession: traspaso de sesión desde GradualHQ', () => {
     fetchMock.mockReset();
     vi.stubGlobal('fetch', fetchMock);
     localStorage.clear();
+    sessionStorage.clear();
     history.replaceState(null, '', '/');
     TestBed.configureTestingModule({});
     session = TestBed.inject(IamSession);
@@ -245,7 +247,7 @@ describe('IamSession: traspaso de sesión desde GradualHQ', () => {
     const [url, init] = fetchMock.mock.calls[0]!;
     expect(String(url)).toBe(`${API}/auth/host-handoff`);
     expect(init.credentials).toBe('include');
-    expect(JSON.parse(init.body)).toEqual({ code: 'c'.repeat(30), remember: true });
+    expect(JSON.parse(init.body)).toEqual({ code: 'c'.repeat(30), remember: false });
     expect(session.isAuthenticated()).toBe(true);
     expect(session.orgSlug).toBe('acc-2');
     expect(session.hostParams()).toEqual({ mode: 'full' });
@@ -276,5 +278,168 @@ describe('IamSession: traspaso de sesión desde GradualHQ', () => {
     await session.restore();
     expect(fetchMock).not.toHaveBeenCalled();
     expect(session.handoffError()).toBeNull();
+  });
+});
+
+describe('IamSession: el host manda y la sesión del traspaso es efímera', () => {
+  const HOST = 'http://localhost:4200';
+  const fetchMock = vi.fn();
+  let session: IamSession;
+  const handoffBody = (token = 'tok-host') => ({ ...sessionBody(token, 'acc-2'), params: {} });
+  const calls = () => fetchMock.mock.calls.map(([url, init]) => `${(init as RequestInit | undefined)?.method ?? 'GET'} ${String(url).replace(API, '')}`);
+
+  /** Simula el iframe: `window.parent` es la propia ventana de la prueba y el «host» contesta a cada petición de traspaso. */
+  function embedWithHost(reply: () => unknown) {
+    vi.spyOn(session, 'embedded', 'get').mockReturnValue(true);
+    vi.spyOn(window, 'postMessage').mockImplementation(((message: { type?: string }) => {
+      const data = message?.type === 'gradualhq:handoff-request' ? reply() : undefined;
+      if (data) queueMicrotask(() => window.dispatchEvent(new MessageEvent('message', { data, origin: HOST, source: window })));
+    }) as never);
+  }
+  const codeMessage = () => ({ type: 'gradualhq:handoff', code: 'h'.repeat(30), orgSlug: 'acc-2', params: {} });
+
+  beforeEach(() => {
+    fetchMock.mockReset();
+    vi.stubGlobal('fetch', fetchMock);
+    localStorage.clear();
+    sessionStorage.clear();
+    history.replaceState(null, '', '/');
+    TestBed.configureTestingModule({});
+    session = TestBed.inject(IamSession);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    history.replaceState(null, '', '/');
+  });
+
+  it('el traspaso abre una sesión de navegador (remember=false) y solo marca esta pestaña', async () => {
+    fetchMock.mockResolvedValue(json(handoffBody()));
+    await session.acceptHandoff('c'.repeat(30));
+    expect(JSON.parse(fetchMock.mock.calls[0]![1].body).remember).toBe(false);
+    expect(localStorage.getItem('aghhabitu.session')).toBeNull();
+    expect(sessionStorage.getItem('aghhabitu.session.handoff')).toBe('1');
+  });
+
+  it('una URL directa en otra pestaña tras entrar desde GradualHQ pide login: no hereda la sesión del traspaso', async () => {
+    fetchMock.mockResolvedValue(json(handoffBody()));
+    await session.acceptHandoff('c'.repeat(30));
+    fetchMock.mockClear();
+    sessionStorage.clear();
+
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({});
+    const directTab = TestBed.inject(IamSession);
+    await directTab.restore();
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(directTab.isAuthenticated()).toBe(false);
+  });
+
+  it('el login propio sí es persistente en el dispositivo y no marca el traspaso', async () => {
+    fetchMock.mockResolvedValue(json(sessionBody()));
+    await session.login('ana@example.com', 'x'.repeat(12), true);
+    expect(localStorage.getItem('aghhabitu.session')).toBe('1');
+    expect(sessionStorage.getItem('aghhabitu.session.handoff')).toBeNull();
+  });
+
+  it('un traspaso posterior sustituye el marcador del login propio (la cookie pasa a ser de sesión)', async () => {
+    localStorage.setItem('aghhabitu.session', '1');
+    fetchMock.mockResolvedValue(json(handoffBody()));
+    await session.acceptHandoff('c'.repeat(30));
+    expect(localStorage.getItem('aghhabitu.session')).toBeNull();
+  });
+
+  it('en el iframe manda el host: ignora la cookie de otro usuario y canjea el código nuevo', async () => {
+    localStorage.setItem('aghhabitu.session', '1');
+    embedWithHost(codeMessage);
+    fetchMock.mockImplementation(async (url: string) => (String(url).endsWith('/auth/host-handoff') ? json(handoffBody('tok-luis')) : json(sessionBody('tok-ana'))));
+    await session.restore();
+    expect(calls()).toEqual(['POST /auth/host-handoff']);
+    expect(await session.getToken()).toBe('tok-luis');
+  });
+
+  it('en el iframe, si el host no responde se usa la cookie propia', async () => {
+    vi.useFakeTimers();
+    localStorage.setItem('aghhabitu.session', '1');
+    embedWithHost(() => undefined);
+    fetchMock.mockResolvedValue(json(sessionBody('tok-propio')));
+    const restoring = session.restore();
+    await vi.advanceTimersByTimeAsync(3000);
+    await restoring;
+    expect(calls()).toEqual(['POST /auth/refresh']);
+    expect(session.isAuthenticated()).toBe(true);
+  });
+
+  it('si la API de la app tarda en responder, el código de la URL se reintenta y abre sesión sin login', async () => {
+    vi.useFakeTimers();
+    history.replaceState(null, '', '/?handoff=' + 'k'.repeat(30));
+    fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch')).mockRejectedValueOnce(new TypeError('Failed to fetch')).mockResolvedValue(json(handoffBody()));
+    const restoring = session.restore();
+    await vi.advanceTimersByTimeAsync(3000);
+    await restoring;
+    expect(calls()).toEqual(['POST /auth/host-handoff', 'POST /auth/host-handoff', 'POST /auth/host-handoff']);
+    expect(session.isAuthenticated()).toBe(true);
+    expect(session.handoffError()).toBeNull();
+  });
+
+  it('API caída del todo: mensaje claro (no «Failed to fetch») y sin recurrir a la cookie de otro usuario', async () => {
+    vi.useFakeTimers();
+    localStorage.setItem('aghhabitu.session', '1');
+    embedWithHost(codeMessage);
+    fetchMock.mockRejectedValue(new TypeError('Failed to fetch'));
+    const restoring = session.restore();
+    await vi.advanceTimersByTimeAsync(10_000);
+    await restoring;
+    expect(session.isAuthenticated()).toBe(false);
+    expect(session.handoffError()).toMatch(/No se pudo contactar con la aplicación/);
+    expect(calls().every((c) => c === 'POST /auth/host-handoff')).toBe(true);
+  });
+
+  it('si el host responde pero el servidor rechaza el código, se muestra el motivo y no se usa la cookie propia', async () => {
+    localStorage.setItem('aghhabitu.session', '1');
+    embedWithHost(codeMessage);
+    fetchMock.mockResolvedValue(failure('Existe una cuenta sin verificar', 409, 'HANDOFF_ACCOUNT_CONFLICT'));
+    await session.restore();
+    expect(session.handoffError()).toBe('Existe una cuenta sin verificar');
+    expect(calls()).toEqual(['POST /auth/host-handoff']);
+  });
+
+  it('retryHandoff vuelve a pedir el acceso y limpia el error cuando funciona', async () => {
+    embedWithHost(codeMessage);
+    session.handoffError.set('No se pudo contactar con la aplicación.');
+    fetchMock.mockResolvedValue(json(handoffBody()));
+    expect(await session.retryHandoff()).toBe(true);
+    expect(session.handoffError()).toBeNull();
+    expect(session.isAuthenticated()).toBe(true);
+  });
+
+  it('retryHandoff avisa si GradualHQ no responde', async () => {
+    vi.useFakeTimers();
+    embedWithHost(() => undefined);
+    const retrying = session.retryHandoff();
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(await retrying).toBe(false);
+    expect(session.handoffError()).toMatch(/GradualHQ no ha respondido/);
+  });
+
+  it('el cierre de sesión ordenado por GradualHQ revoca la sesión de la app; los mensajes de otro origen se ignoran', async () => {
+    vi.spyOn(session, 'embedded', 'get').mockReturnValue(true);
+    vi.spyOn(window, 'postMessage').mockImplementation((() => undefined) as never);
+    vi.useFakeTimers();
+    const restoring = session.restore();
+    await vi.advanceTimersByTimeAsync(3000);
+    await restoring;
+    vi.useRealTimers();
+    fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
+
+    window.dispatchEvent(new MessageEvent('message', { data: { type: 'gradualhq:logout' }, origin: 'https://evil.example', source: window }));
+    await Promise.resolve();
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(session.hostLogouts()).toBe(0);
+
+    window.dispatchEvent(new MessageEvent('message', { data: { type: 'gradualhq:logout' }, origin: HOST, source: window }));
+    await vi.waitFor(() => expect(session.hostLogouts()).toBe(1));
+    expect(calls()).toEqual(['POST /auth/logout']);
   });
 });
