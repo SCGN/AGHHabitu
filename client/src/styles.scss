@@ -166,6 +166,7 @@ fieldset.bare { border: 0; padding: 0; margin: 0; min-width: 0; }
 }
 .tabs { display: flex; gap: 4px; margin-bottom: 12px; flex-wrap: wrap; .btn[aria-selected='true'] { background: var(--primary); color: var(--primary-contrast); border-color: var(--primary); } }
 .legal-footer { padding: 12px 16px; border-top: 1px solid var(--border); font-size: .85rem; text-align: center; }
+.app-version { margin-left: 8px; opacity: .7; font-size: .75rem; }
 .legal h2 { font-size: 1rem; margin-top: 1em; }
 :focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 .secret { font-size: 1.1rem; letter-spacing: .08em; word-break: break-all; }

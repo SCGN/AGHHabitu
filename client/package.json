@@ -1,12 +1,14 @@
 {
   "name": "agh-habitu",
-  "version": "0.0.0",
+  "version": "1.0.1",
   "engines": {
     "node": "^22.22.3 || ^24.15.0 || >=26.0.0"
   },
   "scripts": {
     "ng": "ng",
+    "prestart": "node scripts/write-version.mjs",
     "start": "ng serve",
+    "prebuild": "node scripts/write-version.mjs",
     "build": "ng build",
     "watch": "ng build --watch --configuration development",
     "test": "ng test"

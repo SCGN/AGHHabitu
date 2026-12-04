@@ -1,3 +1,4 @@
+import { AppVersionLabel } from '../../core/app-version';
 import { ChangeDetectionStrategy, Component, ElementRef, HostListener, inject, input, signal, viewChild } from '@angular/core';
 import { AbstractControl, FormBuilder, ReactiveFormsModule, ValidationErrors, Validators } from '@angular/forms';
 import { ActivatedRoute, CanActivateFn, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
@@ -55,7 +56,7 @@ abstract class FormPage {
 
 @Component({
   selector: 'fd-app-shell',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, AppVersionLabel],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <a class="skip-link" href="#main">Saltar al contenido</a>
@@ -94,7 +95,7 @@ abstract class FormPage {
         @for (account of [session.orgSlug]; track account) { <router-outlet /> }
       </main>
     </div>
-    <footer class="legal-footer"><a routerLink="/legal">Privacidad y condiciones</a></footer>
+    <footer class="legal-footer"><a routerLink="/legal">Privacidad y condiciones</a><app-version /></footer>
   `,
 })
 export class AppShellComponent {
@@ -201,7 +202,7 @@ export class GoogleButtonComponent extends FormPage {
 
 @Component({
   selector: 'fd-login',
-  imports: [ReactiveFormsModule, RouterLink, GoogleButtonComponent],
+  imports: [ReactiveFormsModule, RouterLink, GoogleButtonComponent, AppVersionLabel],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <main class="auth-page">
@@ -224,7 +225,7 @@ export class GoogleButtonComponent extends FormPage {
         <p class="divider"><span>o</span></p>
         <fd-google-button />
         <p class="links"><a routerLink="/forgot-password">¿Has olvidado la contraseña?</a><a routerLink="/register">Crear cuenta</a></p>
-        <p class="links"><a routerLink="/legal">Privacidad y condiciones</a></p>
+        <p class="links"><a routerLink="/legal">Privacidad y condiciones</a><app-version /></p>
       </form>
     </main>
   `,
