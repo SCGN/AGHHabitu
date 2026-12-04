@@ -45,6 +45,14 @@ describe('AGHFailover en el cliente', () => {
     expect(String(fetchMock.mock.calls[1][0])).toBe('https://discovery.example/api/v1/active-server?app=app-key');
   });
 
+  it('consulta Discovery en paralelo: una instancia lenta no retrasa a la que responde', async () => {
+    await load({ ...config, failoverDiscovery: ['https://slow.example', 'https://fast.example'] });
+    fetchMock.mockImplementation((url: string) =>
+      String(url).startsWith('https://slow.example') ? new Promise<Response>(() => undefined) : Promise.resolve(new Response(JSON.stringify({ baseUrl: 'https://active.example' }))),
+    );
+    expect(await TestBed.inject(FailoverApi).authBase()).toBe('https://active.example/api/v1');
+  });
+
   it('si Discovery no responde usa el backend de emergencia', async () => {
     await load(config);
     fetchMock.mockImplementationOnce(async () => {
