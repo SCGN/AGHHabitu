@@ -163,13 +163,12 @@ export class IamSession implements HabituSession {
   }
 
   /**
-   * A dónde va una llamada. Sin AGHFailover, a `apiUrl` con cookies. Con AGHFailover, `/auth/*` (cookie de refresco HttpOnly) va directa al
-   * backend activo y el resto, por el proxy con la clave de la app y sin credenciales (el proxy no admite cookies).
+   * A dónde va una llamada. Sin AGHFailover, a `apiUrl` con cookies. Con AGHFailover, siempre al backend activo que indica Discovery (sin pasar
+   * por el proxy, que puede no tener ruta para la app): `/auth/*` con la cookie de refresco HttpOnly y el resto con el token y sin credenciales.
    */
   private async target(path: string): Promise<{ base: string; headers: Record<string, string>; credentials: RequestCredentials }> {
     if (!this.failover.enabled) return { base: this.apiBaseUrl, headers: {}, credentials: 'include' };
-    if (path.startsWith('/auth')) return { base: await this.failover.authBase(), headers: {}, credentials: 'include' };
-    return { base: this.apiBaseUrl, headers: this.failover.headers(), credentials: 'omit' };
+    return { base: await this.failover.activeBase(), headers: {}, credentials: path.startsWith('/auth') ? 'include' : 'omit' };
   }
 
   /** Llamada a la API de la app. Con `auth` añade el token de acceso y, si caducó, renueva la sesión una vez. */

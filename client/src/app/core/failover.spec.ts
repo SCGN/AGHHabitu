@@ -32,16 +32,14 @@ describe('AGHFailover en el cliente', () => {
     await load({ apiUrl: PROXY });
     const failover = TestBed.inject(FailoverApi);
     expect(failover.enabled).toBe(false);
-    expect(failover.headers()).toEqual({});
-    expect(await failover.authBase()).toBe(PROXY);
+    expect(await failover.activeBase()).toBe(PROXY);
   });
 
-  it('con failoverApp envía X-Failover-App y resuelve /auth por Discovery', async () => {
+  it('con failoverApp resuelve la base de la API por Discovery', async () => {
     await load(config);
     fetchMock.mockImplementationOnce(async () => new Response(JSON.stringify({ baseUrl: 'https://active.example/' })));
     const failover = TestBed.inject(FailoverApi);
-    expect(failover.headers()).toEqual({ 'X-Failover-App': 'app-key' });
-    expect(await failover.authBase()).toBe('https://active.example/api/v1');
+    expect(await failover.activeBase()).toBe('https://active.example/api/v1');
     expect(String(fetchMock.mock.calls[1][0])).toBe('https://discovery.example/api/v1/active-server?app=app-key');
   });
 
@@ -50,7 +48,7 @@ describe('AGHFailover en el cliente', () => {
     fetchMock.mockImplementation((url: string) =>
       String(url).startsWith('https://slow.example') ? new Promise<Response>(() => undefined) : Promise.resolve(new Response(JSON.stringify({ baseUrl: 'https://active.example' }))),
     );
-    expect(await TestBed.inject(FailoverApi).authBase()).toBe('https://active.example/api/v1');
+    expect(await TestBed.inject(FailoverApi).activeBase()).toBe('https://active.example/api/v1');
   });
 
   it('si Discovery no responde usa el backend de emergencia', async () => {
@@ -58,20 +56,20 @@ describe('AGHFailover en el cliente', () => {
     fetchMock.mockImplementationOnce(async () => {
       throw new Error('offline');
     });
-    expect(await TestBed.inject(FailoverApi).authBase()).toBe('https://emergency.example/api/v1');
+    expect(await TestBed.inject(FailoverApi).activeBase()).toBe('https://emergency.example/api/v1');
   });
 
-  it('IamSession: la API va por el proxy con cabecera y sin credenciales; /auth directo al backend activo con cookie', async () => {
+  it('IamSession: con AGHFailover toda la API va directa al backend activo; /auth con cookie y el resto sin credenciales ni cabecera de proxy', async () => {
     await load(config);
     const session = TestBed.inject(IamSession);
     fetchMock.mockImplementation(async (url: string) => (String(url).includes('active-server') ? new Response(JSON.stringify({ baseUrl: 'https://active.example' })) : ok({ ok: true })));
     await session.request('/ping');
     await session.request('/auth/login', { method: 'POST', body: '{}' });
     const [ping, login] = fetchMock.mock.calls.filter(([url]) => !String(url).includes('active-server') && String(url) !== 'config.json');
-    expect(String(ping[0])).toBe(`${PROXY}/ping`);
-    expect(ping[1]).toMatchObject({ credentials: 'omit', headers: { 'X-Failover-App': 'app-key' } });
+    expect(String(ping[0])).toBe('https://active.example/api/v1/ping');
+    expect(ping[1]).toMatchObject({ credentials: 'omit' });
+    expect((ping[1] as RequestInit).headers).not.toHaveProperty('X-Failover-App');
     expect(String(login[0])).toBe('https://active.example/api/v1/auth/login');
     expect(login[1]).toMatchObject({ credentials: 'include' });
-    expect((login[1] as RequestInit).headers).not.toHaveProperty('X-Failover-App');
   });
 });

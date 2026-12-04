@@ -1,14 +1,12 @@
 import { Injectable, inject } from '@angular/core';
 import { ConfigService } from './config.service';
 
-export const FAILOVER_APP_HEADER = 'X-Failover-App';
 const AUTH_BASE_TTL_MS = 30_000;
 const DISCOVERY_TIMEOUT_MS = 5_000;
 
 /**
- * Integración con AGHFailover. Con `failoverApp` en config.json, las llamadas a la API van por el proxy con la cabecera
- * `X-Failover-App` y sin credenciales (el proxy no admite cookies); las rutas `/auth/*`, que usan la cookie HttpOnly,
- * van directas al backend activo que indica Discovery.
+ * Integración con AGHFailover. Con `failoverApp` en config.json, todas las llamadas a la API van directas al backend activo
+ * que indica Discovery (las rutas `/auth/*` con la cookie HttpOnly y el resto sin credenciales).
  */
 @Injectable({ providedIn: 'root' })
 export class FailoverApi {
@@ -20,13 +18,8 @@ export class FailoverApi {
     return !!this.config.config().failoverApp;
   }
 
-  headers(): Record<string, string> {
-    const app = this.config.config().failoverApp;
-    return app ? { [FAILOVER_APP_HEADER]: app } : {};
-  }
-
-  /** Base de la API para `/auth/*`: el backend activo si hay AGHFailover; si no, la `apiUrl` de siempre. */
-  async authBase(): Promise<string> {
+  /** Base de la API: el backend activo si hay AGHFailover; si no, la `apiUrl` de siempre. */
+  async activeBase(): Promise<string> {
     const { apiUrl } = this.config.config();
     if (!this.enabled) return apiUrl;
     if (this.cached && Date.now() - this.cached.at < AUTH_BASE_TTL_MS) return this.cached.base;

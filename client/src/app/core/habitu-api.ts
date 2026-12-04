@@ -170,14 +170,20 @@ export class HabituApi {
   private readonly session = inject(HABITU_SESSION);
   private readonly failover = inject(FailoverApi);
 
-  private base(): string {
-    return `${this.session.apiBaseUrl.replace(/\/+$/, '')}/organizations/${this.session.orgSlug}`;
+  /** Raíz de la API: con AGHFailover, el backend activo que indica Discovery; si no, `apiBaseUrl`. */
+  private async root(): Promise<string> {
+    const root = this.failover.enabled ? await this.failover.activeBase() : this.session.apiBaseUrl;
+    return root.replace(/\/+$/, '');
+  }
+
+  private async base(): Promise<string> {
+    return `${await this.root()}/organizations/${this.session.orgSlug}`;
   }
 
   private async request(path: string, init: RequestInit = {}, retry = true): Promise<Response> {
-    const response = await fetch(`${this.base()}${path}`, {
+    const response = await fetch(`${await this.base()}${path}`, {
       ...init,
-      headers: { ...this.failover.headers(), ...(init.body ? { 'content-type': 'application/json' } : {}), ...init.headers, authorization: `Bearer ${await this.session.getToken()}` },
+      headers: { ...(init.body ? { 'content-type': 'application/json' } : {}), ...init.headers, authorization: `Bearer ${await this.session.getToken()}` },
     });
     if (response.status === 401 && retry) return this.request(path, init, false);
     return response;
