@@ -6,6 +6,8 @@ export class HostCallError extends Error {
   constructor(
     message: string,
     public readonly status?: number,
+    /** Código de error que devolvió el host en el cuerpo (`error.code`), si lo había. */
+    public readonly code?: string,
   ) {
     super(message);
   }
@@ -20,6 +22,15 @@ export interface HostClientOptions {
   keyVersion: number;
   timeoutMs?: number;
   fetchImpl?: typeof fetch;
+}
+
+async function errorCodeOf(res: Response): Promise<string | undefined> {
+  try {
+    const code = ((await res.json()) as { error?: { code?: unknown } } | null)?.error?.code;
+    return typeof code === 'string' ? code : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /** Única salida de la app hacia la plataforma: toda llamada va firmada (v2) con el secreto propio de la app. */
@@ -48,7 +59,7 @@ export function createHostClient(options: HostClientOptions) {
     } catch (error) {
       throw new HostCallError(error instanceof Error ? error.message : String(error));
     }
-    if (!res.ok) throw new HostCallError(`HTTP ${res.status}`, res.status);
+    if (!res.ok) throw new HostCallError(`HTTP ${res.status}`, res.status, await errorCodeOf(res));
     return (await res.json()) as T;
   }
 

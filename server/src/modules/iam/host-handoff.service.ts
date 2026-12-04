@@ -19,6 +19,20 @@ export interface HostHandoffDeps {
   now?: () => Date;
 }
 
+/**
+ * Solo el host puede decir que un código no vale (`HANDOFF_INVALID`). Una firma rechazada (secreto de la app mal) o una URL del host
+ * equivocada no son «enlace caducado»: se informan como fallo de conexión y se registran para quien opera el despliegue.
+ */
+function hostFailure(error: unknown): AppError {
+  const status = error instanceof HostCallError ? error.status : undefined;
+  const code = error instanceof HostCallError ? error.code : undefined;
+  if (code === 'HANDOFF_INVALID') return new UnauthorizedError('El enlace de acceso desde GradualHQ ha caducado o ya se usó. Vuelve a abrir la aplicación desde GradualHQ.', 'HANDOFF_INVALID');
+  console.warn(`[traspaso] el host no canjeó el código: estado=${status ?? 'sin respuesta'} código=${code ?? '-'}`);
+  if (status === 403) return new ForbiddenError('GradualHQ no permite abrir esta aplicación para tu organización', code ?? 'HANDOFF_FORBIDDEN');
+  if (status === 401) return new ServiceUnavailableError('GradualHQ ha rechazado la firma de esta aplicación (revisa GRADUALHQ_APP_SECRET)', 'HOST_REJECTED_APP');
+  return new ServiceUnavailableError('No se pudo contactar con GradualHQ para abrir la sesión', 'HOST_UNAVAILABLE');
+}
+
 /** Rol de la organización del host → rol de la cuenta local. */
 export const accountRoleOf = (hostRole: string): 'admin' | 'user' | 'viewer' => (['owner', 'admin'].includes(hostRole) ? 'admin' : hostRole === 'viewer' ? 'viewer' : 'user');
 
@@ -39,10 +53,7 @@ export function createHostHandoffService(deps: HostHandoffDeps) {
       return await deps.redeem(code);
     } catch (error) {
       if (error instanceof AppError) throw error;
-      if (error instanceof HostCallError && (error.status === 401 || error.status === 403 || error.status === 404)) {
-        throw new UnauthorizedError('El enlace de acceso desde GradualHQ ha caducado o ya se usó. Vuelve a abrir la aplicación desde GradualHQ.', 'HANDOFF_INVALID');
-      }
-      throw new ServiceUnavailableError('No se pudo contactar con GradualHQ para abrir la sesión', 'HOST_UNAVAILABLE');
+      throw hostFailure(error);
     }
   }
 
