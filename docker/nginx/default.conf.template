@@ -11,7 +11,7 @@ server {
     add_header Cache-Control "no-store" always;
     add_header X-Content-Type-Options "nosniff" always;
     add_header Content-Security-Policy "frame-ancestors https://gradualhq.scgn.synology.me https://gradualhq.onrender.com" always;
-    return 200 '{"apiUrl":"https://aghfailoverbackend-18.scgn.synology.me/api/v1","appKey":"gradualhq-habitu","hostOrigin":"https://gradualhq.scgn.synology.me","failoverApp":"gradualhq-habitu","failoverDiscovery":["https://aghfailover27back.onrender.com","https://aghfailoverbackend-18.scgn.synology.me"],"failoverEmergency":["https://agh-habitu-api.onrender.com"]}';
+    return 200 '{"apiUrl":"https://aghfailoverbackend-18.scgn.synology.me/api/v1","appKey":"gradualhq-habitu","hostOrigin":"https://gradualhq.scgn.synology.me","failoverApp":"aghhabitu","failoverDiscovery":["https://aghfailover27back.onrender.com","https://aghfailoverbackend-18.scgn.synology.me"],"failoverEmergency":["https://aghhabitu-back.onrender.com"]}';
   }
 
   location / {

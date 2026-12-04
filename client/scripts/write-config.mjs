@@ -6,9 +6,9 @@ const config = {
   apiUrl: 'https://aghfailoverbackend-18.scgn.synology.me/api/v1',
   appKey: 'gradualhq-habitu',
   hostOrigin: 'https://gradualhq.onrender.com',
-  failoverApp: 'gradualhq-habitu',
+  failoverApp: 'aghhabitu',
   failoverDiscovery: ['https://aghfailover27back.onrender.com', 'https://aghfailoverbackend-18.scgn.synology.me'],
-  failoverEmergency: ['https://agh-habitu-api.onrender.com'],
+  failoverEmergency: ['https://aghhabitu-back.onrender.com'],
 };
 writeFileSync(join('dist', 'agh-habitu', 'browser', 'config.json'), `${JSON.stringify(config, null, 2)}\n`);
 console.log(`config.json escrito (apiUrl=${config.apiUrl}, failoverApp=${config.failoverApp})`);
