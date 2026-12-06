@@ -24,7 +24,7 @@ const DAY_LABELS = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
     }
 
     <fieldset class="bare" [disabled]="!can('habit.manage')">
-    <table>
+    <div class="table-wrap"><table>
       <thead><tr><th>Hábito</th>@for (label of labels; track $index) { <th class="c">{{ label }}</th> }<th class="c">Semana</th><th></th></tr></thead>
       <tbody>
         @for (habit of habits(); track habit.Id) {
@@ -43,7 +43,7 @@ const DAY_LABELS = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
           <tr><td [attr.colspan]="10" class="muted">{{ loaded() ? 'Aún no tienes hábitos.' : 'Cargando…' }}</td></tr>
         }
       </tbody>
-    </table>
+    </table></div>
     </fieldset>
   `,
   styles: `
@@ -51,6 +51,9 @@ const DAY_LABELS = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
     .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 8px; }
     .check { width: 26px; height: 26px; border-radius: 50%; border: 2px solid var(--border); cursor: pointer; padding: 0; }
     .check.on { border-color: transparent; }
+    table { min-width: 34rem; }
+    th:first-child, td:first-child { position: sticky; left: 0; z-index: 1; background: var(--bg); }
+    @media (pointer: coarse) { .check { width: 36px; height: 36px; } }
   `,
 })
 export class HabitsComponent implements OnInit {

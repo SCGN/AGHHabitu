@@ -1,0 +1,125 @@
+// Capa responsive compartida por GradualHQ, Kanban, Document y Habitu.
+// Fuente unica: GradualHQ/client/src/styles/_gradualhq-ui.scss. No editar las copias: `node scripts/sync-ui.js`.
+// Puntos de corte: compacto < 640 · medio 640-1023 · amplio >= 1024 (el menu lateral es cajon por debajo de 1024).
+
+$bp-sm: 640px;
+$bp-lg: 1024px;
+
+@mixin below($bp) { @media (max-width: #{$bp - 0.02px}) { @content; } }
+@mixin from($bp) { @media (min-width: $bp) { @content; } }
+@mixin touch { @media (pointer: coarse) { @content; } }
+
+// Se emite con `@include ui.layer;` al FINAL de styles.scss para ganar a la base por orden de cascada.
+@mixin layer {
+  :root {
+    --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 24px; --space-6: 32px;
+    --text-sm: clamp(.8rem, .78rem + .1vw, .875rem);
+    --text-md: clamp(.95rem, .92rem + .15vw, 1rem);
+    --text-lg: clamp(1.1rem, 1rem + .5vw, 1.35rem);
+    --text-xl: clamp(1.35rem, 1.1rem + 1.2vw, 2rem);
+    --radius-1: 8px; --radius-2: 12px;
+    --shadow-1: 0 1px 2px rgb(0 0 0 / .06), 0 1px 3px rgb(0 0 0 / .08);
+    --shadow-2: 0 8px 24px rgb(0 0 0 / .18);
+    --z-menu: 20; --z-drawer: 60; --z-modal: 1000;
+    --touch-target: 44px;
+  }
+
+  .shell { min-height: 100vh; min-height: 100dvh; }
+  h1 { font-size: var(--text-xl); }
+  h2 { font-size: var(--text-lg); }
+  .card, .state-card, .launcher-dialog { box-shadow: var(--shadow-1); }
+  .menu.card { box-shadow: var(--shadow-2); }
+  .btn { border-radius: var(--radius-1); transition: background-color .15s ease, border-color .15s ease; }
+  .btn.primary:hover:not(:disabled) { filter: brightness(1.08); }
+  .shell-header { position: sticky; top: 0; z-index: var(--z-menu); box-shadow: var(--shadow-1); }
+  input:focus-visible, select:focus-visible, textarea:focus-visible { outline-offset: 0; border-color: var(--primary); }
+  @media (prefers-reduced-motion: reduce) { .btn { transition: none; } }
+  .legal-footer { padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px)); }
+
+  .table-wrap { max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; }
+  .table-wrap > table { margin: 0; }
+  .table-wrap :is(th, td) { overflow-wrap: anywhere; }
+  .table-wrap :is(.btn, button, a) { overflow-wrap: normal; }
+
+  .nav-backdrop { display: none; }
+  .move-btns { display: none; gap: var(--space-1); }
+
+  .menu { max-width: calc(100vw - 16px); }
+  .sheet { width: min(480px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow-y: auto; }
+
+  // Escritorio (>= 1024): menu lateral fijo; la preferencia de posicion y el plegado solo existen aqui.
+  @include from($bp-lg) {
+    .shell-body[data-nav='right'] { flex-direction: row-reverse; .sidebar { border-right: 0; border-left: 1px solid var(--border); } }
+    .shell-body[data-collapsed='true'] .sidebar { display: none; }
+  }
+
+  // Compacto y medio (< 1024): el menu lateral es un cajon que se abre con el boton de menu de la cabecera.
+  @include below($bp-lg) {
+    .shell-header .user-name { display: none; }
+    .shell-body { flex-direction: column; }
+    .content { padding: var(--space-4); }
+    .sidebar {
+      position: fixed; inset: 0 auto 0 0; z-index: var(--z-drawer); width: min(86vw, 320px);
+      border-right: 1px solid var(--border); border-bottom: 0;
+      padding-top: max(12px, env(safe-area-inset-top, 0px)); padding-bottom: max(12px, env(safe-area-inset-bottom, 0px));
+      box-shadow: var(--shadow-2);
+      transform: translateX(-104%); visibility: hidden;
+      transition: transform .2s ease, visibility 0s linear .2s;
+    }
+    .shell-body[data-nav-open='true'] .sidebar { transform: none; visibility: visible; transition: transform .2s ease; }
+    .shell-body[data-nav-open='true'] .nav-backdrop {
+      display: block; position: fixed; inset: 0; z-index: calc(var(--z-drawer) - 1); background: rgb(0 0 0 / .45);
+    }
+    @media (prefers-reduced-motion: reduce) { .sidebar { transition: none; } }
+  }
+
+  // Compacto (< 640): cabecera en dos filas, sin nombre de usuario y buscador a todo el ancho.
+  @include below($bp-sm) {
+    .shell-header {
+      gap: var(--space-2); padding: var(--space-2) var(--space-3);
+      .brand { font-size: 1rem; flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+      .search { order: 10; flex: 1 1 55%; min-width: 0; max-width: none; }
+      .org-select { order: 9; flex: 1 1 40%; min-width: 0; select { width: 100%; } }
+      .btn-label { display: none; }
+    }
+    .content { padding: var(--space-3); }
+    .recovery-codes { columns: 1; }
+    .auth-page { padding: var(--space-4) var(--space-3); }
+    .state-card { margin: var(--space-5) var(--space-3); padding: var(--space-4); }
+    .tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+    .tabs::-webkit-scrollbar { display: none; }
+    .tabs > * { flex-shrink: 0; }
+
+    // Selector de aplicaciones como hoja inferior.
+  .launcher-overlay { align-items: flex-end; padding: 0; }
+  .launcher-dialog { width: 100%; max-height: 85vh; max-height: 85dvh; overflow-y: auto; border-radius: var(--radius-2) var(--radius-2) 0 0; padding-bottom: calc(var(--gap) + env(safe-area-inset-bottom, 0px)); }
+
+  // Listas como tarjetas: cada celda muestra su etiqueta (`data-label`).
+    .table-cards {
+      thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+      &, tbody, tr, td { display: block; width: 100%; }
+      tr { padding: var(--space-2) 0; border-bottom: 1px solid var(--border); }
+      td { display: flex; justify-content: space-between; gap: var(--space-3); border: 0; padding: var(--space-1) var(--space-2); text-align: right; }
+      td::before { content: attr(data-label); color: var(--muted); font-size: var(--text-sm); text-align: left; flex-shrink: 0; }
+      td:not([data-label])::before { content: none; }
+      td:first-child { flex-direction: column; align-items: flex-start; text-align: left; gap: 0; }
+    }
+  }
+
+  // Punteros gruesos (dedo): objetivos de al menos 44 px y campos de 16 px para que iOS no haga zoom.
+  @include touch {
+    .move-btns { display: inline-flex; }
+    .move-btns .btn { min-width: var(--touch-target); justify-content: center; }
+    .btn { min-height: var(--touch-target); }
+    .btn.small { min-height: 40px; padding-inline: 12px; }
+    .btn.small:is(.icon, [aria-label]) { min-width: 40px; justify-content: center; }
+    input:not([type='checkbox'], [type='radio'], [type='range'], [type='color']), select, textarea { min-height: var(--touch-target); font-size: max(1rem, 16px); }
+    input[type='checkbox'], input[type='radio'] { width: 22px; height: 22px; }
+    .sidebar :is(a, .group, .disabled) { padding-block: 12px; }
+    .sidebar .chevron { min-width: var(--touch-target); min-height: var(--touch-target); }
+    .menu :is(a, button) { padding-block: 12px; }
+    .shell-header .bell { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: var(--touch-target); min-height: var(--touch-target); }
+    .password-toggle { min-width: var(--touch-target); min-height: var(--touch-target); }
+    .launcher-card-admin .btn, .launcher-icon-form .btn { min-height: 40px; font-size: .8rem; }
+  }
+}

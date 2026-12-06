@@ -1,3 +1,4 @@
+@use './styles/gradualhq-ui' as ui;
 @use 'sass:list';
 @use 'sass:map';
 
@@ -145,12 +146,6 @@ fieldset.bare { border: 0; padding: 0; margin: 0; min-width: 0; }
 .tag.ok { color: var(--ok); }
 .tag.bad { color: var(--danger); }
 
-@media (max-width: 760px) {
-  .shell-body { flex-direction: column; }
-  .sidebar { width: 100%; border-right: 0; border-bottom: 1px solid var(--border); }
-  .content { padding: 12px; }
-}
-
 .divider { display: flex; align-items: center; gap: 10px; margin: 6px 0; color: var(--muted, var(--text)); font-size: .85em; &::before, &::after { content: ''; flex: 1; border-top: 1px solid var(--border); } }
 
 // Acceso, menú de usuario y ajustes.
@@ -173,3 +168,5 @@ fieldset.bare { border: 0; padding: 0; margin: 0; min-width: 0; }
 .legal h2 { font-size: 1rem; margin-top: 1em; }
 :focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 .secret { font-size: 1.1rem; letter-spacing: .08em; word-break: break-all; }
+
+@include ui.layer;

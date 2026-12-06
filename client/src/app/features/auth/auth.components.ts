@@ -1,8 +1,11 @@
 import { AppVersionLabel } from '../../core/app-version';
 import { ChangeDetectionStrategy, Component, ElementRef, HostListener, inject, input, signal, viewChild } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AbstractControl, FormBuilder, ReactiveFormsModule, ValidationErrors, Validators } from '@angular/forms';
-import { ActivatedRoute, CanActivateFn, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { ActivatedRoute, CanActivateFn, NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { AccountApi } from '../../core/account-api';
+import { NavState } from '../../core/nav-state';
+import { IconComponent } from '../../core/ui/icon.component';
 import { PreferencesService } from '../../core/preferences.service';
 import { GoogleSignIn } from '../../core/google-signin';
 import { AuthError, IamSession } from '../../core/session';
@@ -57,12 +60,12 @@ abstract class FormPage {
 
 @Component({
   selector: 'fd-app-shell',
-  imports: [AuthBrandComponent, RouterOutlet, RouterLink, RouterLinkActive, AppVersionLabel],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, AppVersionLabel, IconComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <a class="skip-link" href="#main">Saltar al contenido</a>
     <header class="shell-header">
-      <button class="btn small" type="button" aria-label="Mostrar u ocultar el menú lateral" [attr.aria-expanded]="!collapsed()" aria-controls="side-nav" (click)="collapsed.set(!collapsed())">☰</button>
+      <button class="btn small" type="button" aria-label="Mostrar u ocultar el menú lateral" [attr.aria-expanded]="nav.open()" aria-controls="side-nav" (click)="nav.toggle()"><gh-icon name="menu" /></button>
       <strong class="brand"><img class="brand-logo" src="brand/logo-64.png" srcset="brand/logo-128.png 2x" width="28" height="28" alt="">AGHHabitu</strong>
       @if (session.accounts().length > 1) {
         <label class="org-select"><span class="sr-only">Cuenta activa</span>
@@ -84,7 +87,8 @@ abstract class FormPage {
         }
       </div>
     </header>
-    <div class="shell-body" [attr.data-nav]="preferences.prefs().navPosition ?? 'left'" [attr.data-collapsed]="collapsed()">
+    <div class="shell-body" [attr.data-nav]="preferences.prefs().navPosition ?? 'left'" [attr.data-collapsed]="nav.desktopHidden()" [attr.data-nav-open]="nav.drawerOpen()">
+      <div class="nav-backdrop" (click)="nav.close()"></div>
       <nav id="side-nav" class="sidebar" aria-label="Principal">
         <ul>
           <li><a routerLink="/" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">Proyectos</a></li>
@@ -106,7 +110,10 @@ export class AppShellComponent {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly trigger = viewChild<ElementRef<HTMLButtonElement>>('trigger');
   protected readonly menuOpen = signal(false);
-  protected readonly collapsed = signal(false);
+  protected readonly nav = inject(NavState);
+  private readonly closeNavOnNavigation = this.router.events
+    .pipe(takeUntilDestroyed())
+    .subscribe((event) => event instanceof NavigationEnd && this.nav.close());
 
   constructor() {
     void this.preferences.load();
@@ -153,6 +160,11 @@ export class AppShellComponent {
       event.preventDefault();
       this.closeMenu();
     } else if (event.key === 'Tab') this.closeMenu(false);
+  }
+
+  @HostListener('document:keydown.escape')
+  protected closeDrawerOnEscape(): void {
+    this.nav.close();
   }
 
   @HostListener('document:click', ['$event'])

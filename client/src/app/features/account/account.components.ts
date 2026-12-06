@@ -109,7 +109,7 @@ const message = (error: unknown, fallback: string) => (error instanceof AuthErro
         }
         @case ('account') {
           <h2>{{ session.activeAccount()?.name }}</h2>
-          <table>
+          <div class="table-wrap"><table>
             <thead><tr><th>Miembro</th><th>Rol</th>@if (isAdmin()) { <th></th> }</tr></thead>
             <tbody>
               @for (member of members(); track member.userId) {
@@ -128,7 +128,7 @@ const message = (error: unknown, fallback: string) => (error instanceof AuthErro
                 </tr>
               }
             </tbody>
-          </table>
+          </table></div>
           @if (isAdmin()) {
             <form [formGroup]="inviteForm" (ngSubmit)="invite()" class="row">
               <label class="field">Invitar por correo (solo lectura)<input type="email" formControlName="email" /></label>
