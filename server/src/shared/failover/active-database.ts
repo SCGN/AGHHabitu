@@ -11,6 +11,10 @@ export interface ActiveDatabaseOptions {
   warn?: (message: string) => void;
   /** Separación mínima entre renovaciones provocadas por errores. */
   minRetryMs?: number;
+  /** Abre conexiones nuevas contra la misma URL: las que abrió un nodo en solo lectura siguen así aunque se promueva. */
+  reconnect?: () => void;
+  /** Separación mínima entre reconexiones provocadas por errores de solo lectura. */
+  minReconnectMs?: number;
   now?: () => number;
 }
 
@@ -25,6 +29,13 @@ const CONNECTIVITY_CODES = new Set(['P1001', 'P1002', 'P1008', 'P1017', 'ECONNRE
 const CONNECTIVITY_MESSAGE =
   /read-only transaction|can't reach database server|connection (?:refused|reset|terminated)|terminating connection|server closed the connection|ECONNREFUSED|ECONNRESET|ETIMEDOUT/i;
 
+/** ¿La base de datos rechazó una escritura por estar en solo lectura (réplica sin promover o conexión abierta antes de promoverla)? */
+export function isReadOnlyError(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) return false;
+  const { code, message } = error as { code?: unknown; message?: unknown };
+  return code === '25006' || (typeof message === 'string' && /25006|read-only transaction/i.test(message));
+}
+
 /** ¿Indica el error que la base de datos activa dejó de ser accesible o de aceptar escrituras? */
 export function isConnectivityError(error: unknown): boolean {
   if (typeof error !== 'object' || error === null) return false;
@@ -36,10 +47,12 @@ export function isConnectivityError(error: unknown): boolean {
 export function createActiveDatabase(options: ActiveDatabaseOptions): ActiveDatabase {
   const now = options.now ?? Date.now;
   const minRetryMs = options.minRetryMs ?? 2000;
+  const minReconnectMs = options.minReconnectMs ?? 15_000;
   const info = options.info ?? (() => undefined);
   const warn = options.warn ?? (() => undefined);
   let inFlight: Promise<RefreshOutcome> | undefined;
   let lastErrorRefresh = Number.NEGATIVE_INFINITY;
+  let lastReconnect = Number.NEGATIVE_INFINITY;
 
   async function resolve(): Promise<RefreshOutcome> {
     try {
@@ -66,7 +79,12 @@ export function createActiveDatabase(options: ActiveDatabaseOptions): ActiveData
     async onError(error) {
       if (!isConnectivityError(error) || now() - lastErrorRefresh < minRetryMs) return;
       lastErrorRefresh = now();
-      await refresh();
+      const outcome = await refresh();
+      if (outcome !== 'switched' && isReadOnlyError(error) && options.reconnect && now() - lastReconnect >= minReconnectMs) {
+        lastReconnect = now();
+        options.reconnect();
+        info('La base de datos activa rechazó una escritura por solo lectura: se abren conexiones nuevas.');
+      }
     },
     startPolling(intervalMs) {
       const timer = setInterval(() => void refresh(), intervalMs);

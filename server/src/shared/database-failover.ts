@@ -19,6 +19,7 @@ export const databaseFailover = databaseFailoverEnabled
       discovery: withConfiguredDatabaseParams(createDiscoveryClient(failoverSettingsFromProcessEnv(process.env))),
       currentUrl: currentDatabaseUrl,
       apply: replaceDatabaseUrl,
+      reconnect: () => replaceDatabaseUrl(currentDatabaseUrl()),
       info: (message) => console.log(message),
       warn: (message) => console.warn(message),
     })

@@ -1,4 +1,4 @@
-import { isConnectivityError } from './active-database';
+import { isConnectivityError, isReadOnlyError } from './active-database';
 
 const RETRY_DELAYS_MS = [150, 600];
 
@@ -8,7 +8,7 @@ export async function retryOnConnectivityError<T>(operation: () => Promise<T>, d
     try {
       return await operation();
     } catch (error) {
-      if (!isConnectivityError(error)) throw error;
+      if (!isConnectivityError(error) || isReadOnlyError(error)) throw error;
       await new Promise((resolve) => setTimeout(resolve, delay));
     }
   }

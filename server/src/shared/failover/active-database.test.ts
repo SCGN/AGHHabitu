@@ -79,6 +79,26 @@ describe('seguimiento de la base de datos activa', () => {
     assert.equal(state.url, 'postgresql://p3');
   });
 
+  test('un error de solo lectura abre conexiones nuevas aunque el nodo no cambie, con separación mínima', async () => {
+    let reconnects = 0;
+    let clock = 0;
+    const db = createActiveDatabase({
+      discovery: { databaseConnection: async () => ({ data: { cluster: 'c', database: 'd', activeNode: 'n', url: 'postgresql://p1', ttl: 300 }, source: 's', stale: false }) },
+      currentUrl: () => 'postgresql://p1',
+      apply: () => assert.fail('el nodo no cambia'),
+      reconnect: () => (reconnects += 1),
+      now: () => clock,
+    });
+    const readOnly = Object.assign(new Error('cannot execute INSERT in a read-only transaction'), { code: '25006' });
+    await db.onError(readOnly);
+    clock += 3000;
+    await db.onError(readOnly);
+    assert.equal(reconnects, 1);
+    clock += 16_000;
+    await db.onError(readOnly);
+    assert.equal(reconnects, 2);
+  });
+
   test('un error de negocio no consulta a AGHFailover', async () => {
     const { db, state } = build(['postgresql://p2']);
     await db.onError(new Error('Unique constraint failed'));
