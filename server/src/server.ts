@@ -3,6 +3,7 @@ import { config } from './config';
 import { AreaSnapshotCronService } from './modules/area-snapshots/area-snapshot-cron.service';
 import { WeeklyActionService } from './modules/weekly-actions/weekly-actions.service';
 import { privacyService } from './modules/iam/privacy.service';
+import { startDatabaseFailover } from './shared/database-failover';
 import { DatabaseInitService } from './shared/db-init';
 import { purgeExpiredNonces, services } from './shared/services';
 
@@ -31,7 +32,7 @@ function scheduleWeeklyArchive(log: { info: (msg: string) => void; error: (err: 
 
 async function start() {
   try {
-    await DatabaseInitService.ensureDatabaseAndSchema();
+    await DatabaseInitService.ensureDatabaseAndSchema(await startDatabaseFailover());
     const app = await buildApp();
 
     const purgeAccounts = () =>

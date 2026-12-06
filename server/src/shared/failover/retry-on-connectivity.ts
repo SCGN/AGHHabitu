@@ -1,0 +1,16 @@
+import { isConnectivityError } from './active-database';
+
+const RETRY_DELAYS_MS = [150, 600];
+
+/** Reintenta una operación cuando falla por una conexión de la base de datos caducada o cortada (p. ej. tras un tiempo inactiva). */
+export async function retryOnConnectivityError<T>(operation: () => Promise<T>, delaysMs: readonly number[] = RETRY_DELAYS_MS): Promise<T> {
+  for (const delay of delaysMs) {
+    try {
+      return await operation();
+    } catch (error) {
+      if (!isConnectivityError(error)) throw error;
+      await new Promise((resolve) => setTimeout(resolve, delay));
+    }
+  }
+  return operation();
+}
