@@ -6,6 +6,7 @@ import { AccountApi } from '../../core/account-api';
 import { PreferencesService } from '../../core/preferences.service';
 import { GoogleSignIn } from '../../core/google-signin';
 import { AuthError, IamSession } from '../../core/session';
+import { AuthBrandComponent } from './auth-brand.component';
 
 const message = (error: unknown, fallback: string) => (error instanceof AuthError ? error.message : fallback);
 
@@ -56,7 +57,7 @@ abstract class FormPage {
 
 @Component({
   selector: 'fd-app-shell',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, AppVersionLabel],
+  imports: [AuthBrandComponent, RouterOutlet, RouterLink, RouterLinkActive, AppVersionLabel],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <a class="skip-link" href="#main">Saltar al contenido</a>
@@ -190,6 +191,11 @@ export class GoogleButtonComponent extends FormPage {
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
 
+  constructor() {
+    super();
+    this.google.preload();
+  }
+
   protected async start(): Promise<void> {
     await this.run(async () => {
       const config = await this.google.config();
@@ -202,14 +208,13 @@ export class GoogleButtonComponent extends FormPage {
 
 @Component({
   selector: 'fd-login',
-  imports: [ReactiveFormsModule, RouterLink, GoogleButtonComponent, AppVersionLabel],
+  imports: [AuthBrandComponent, ReactiveFormsModule, RouterLink, GoogleButtonComponent, AppVersionLabel],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <main class="auth-page">
       <form class="card auth-card" [formGroup]="form" (ngSubmit)="submit()">
-        <img class="auth-brand-logo" src="brand/logo-256.png" srcset="brand/logo-512.png 2x" width="128" height="128" alt="">
-        <h1>AGHHabitu</h1>
-        <p class="muted">Inicia sesión</p>
+        <fd-auth-brand />
+        <h1 class="auth-title">Inicia sesión</h1>
         @if (session.handoffError(); as notice) {
           <p class="error" role="alert">{{ notice }}</p>
           @if (session.embedded) { <button class="btn" type="button" (click)="retryHandoff()" [disabled]="busy()">Reintentar acceso con GradualHQ</button> }
@@ -270,12 +275,13 @@ export class LoginComponent extends FormPage {
 
 @Component({
   selector: 'fd-register',
-  imports: [ReactiveFormsModule, RouterLink, GoogleButtonComponent],
+  imports: [AuthBrandComponent, ReactiveFormsModule, RouterLink, GoogleButtonComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <main class="auth-page">
       @if (!sent()) {
         <form class="card auth-card" [formGroup]="form" (ngSubmit)="submit()">
+          <fd-auth-brand />
           <h1>Crear cuenta</h1>
           <label class="field">Nombre<input formControlName="displayName" autocomplete="name" /></label>
           <label class="field">Correo electrónico<input type="email" formControlName="email" autocomplete="username" /></label>
@@ -291,6 +297,7 @@ export class LoginComponent extends FormPage {
         </form>
       } @else {
         <section class="card auth-card" role="status">
+          <fd-auth-brand />
           <h1>Revisa tu correo</h1>
           <p>Si el correo es válido, te hemos enviado un enlace para confirmar tu cuenta. Caduca en 24 horas.</p>
           <p class="links"><a routerLink="/login">Volver</a></p>
@@ -322,11 +329,12 @@ export class RegisterComponent extends FormPage {
 
 @Component({
   selector: 'fd-verify-email',
-  imports: [RouterLink],
+  imports: [AuthBrandComponent, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <main class="auth-page">
       <section class="card auth-card" role="status">
+        <fd-auth-brand />
         <h1>Confirmación de correo</h1>
         @if (error(); as text) { <p class="error" role="alert">{{ text }}</p> }
         @else if (done()) { <p class="info">Correo confirmado. Ya puedes iniciar sesión.</p> }
@@ -351,11 +359,12 @@ export class VerifyEmailComponent extends FormPage {
 
 @Component({
   selector: 'fd-forgot-password',
-  imports: [ReactiveFormsModule, RouterLink],
+  imports: [AuthBrandComponent, ReactiveFormsModule, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <main class="auth-page">
       <form class="card auth-card" [formGroup]="form" (ngSubmit)="submit()">
+        <fd-auth-brand />
         <h1>Recuperar contraseña</h1>
         @if (sent()) {
           <p class="info" role="status">Si el correo está registrado, recibirás un enlace para restablecer la contraseña (caduca en 1 hora).</p>
@@ -382,11 +391,12 @@ export class ForgotPasswordComponent extends FormPage {
 
 @Component({
   selector: 'fd-reset-password',
-  imports: [ReactiveFormsModule, RouterLink],
+  imports: [AuthBrandComponent, ReactiveFormsModule, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <main class="auth-page">
       <form class="card auth-card" [formGroup]="form" (ngSubmit)="submit()">
+        <fd-auth-brand />
         <h1>Nueva contraseña</h1>
         @if (done()) {
           <p class="info" role="status">Contraseña cambiada. Se han cerrado todas tus sesiones.</p>
@@ -417,11 +427,12 @@ export class ResetPasswordComponent extends FormPage {
 
 @Component({
   selector: 'fd-accept-invitation',
-  imports: [RouterLink],
+  imports: [AuthBrandComponent, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <main class="auth-page">
       <section class="card auth-card" role="status">
+        <fd-auth-brand />
         <h1>Invitación</h1>
         @if (error(); as text) { <p class="error" role="alert">{{ text }}</p> }
         @else if (done()) { <p class="info">Ya eres miembro (solo lectura). La cuenta aparece en el selector de cuentas.</p> }
@@ -452,11 +463,12 @@ export class AcceptInvitationComponent extends FormPage {
 
 @Component({
   selector: 'fd-legal',
-  imports: [RouterLink],
+  imports: [AuthBrandComponent, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <main class="auth-page">
       <article class="card auth-card legal">
+        <fd-auth-brand />
         <h1>Privacidad y condiciones</h1>
         <h2>Qué datos guardamos</h2>
         <p>Tu correo, tu nombre, un resumen irreversible (Argon2id) de tu contraseña, tus preferencias de apariencia y el registro de accesos, con la IP anonimizada, para proteger tu cuenta. Tus documentos se guardan en el almacenamiento de archivos configurado para esta instalación.</p>

@@ -9,6 +9,7 @@ import {
   AcceptInvitationComponent,
   AppShellComponent,
   ForgotPasswordComponent,
+  LegalComponent,
   LoginComponent,
   RegisterComponent,
   ResetPasswordComponent,
@@ -46,7 +47,7 @@ const session = {
   user: { id: 'u1', email: 'ana@example.com', fullName: 'Ana García' },
 };
 
-const google = { config: vi.fn(), requestCode: vi.fn() };
+const google = { config: vi.fn(), requestCode: vi.fn(), preload: vi.fn() };
 
 function setup<T>(component: new () => T, query: Record<string, string> = {}) {
   TestBed.configureTestingModule({
@@ -318,5 +319,31 @@ describe('menú de usuario (AppShellComponent)', () => {
 
     TestBed.resetTestingModule();
     expect(setup(RegisterComponent).root.querySelector('fd-google-button button')!.textContent).toContain('Registrarme con Google');
+  });
+});
+
+describe('marca de las pantallas de acceso', () => {
+  const screens: [string, new () => unknown, Record<string, string>][] = [
+    ['login', LoginComponent, {}],
+    ['registro', RegisterComponent, {}],
+    ['recuperar contraseña', ForgotPasswordComponent, {}],
+    ['nueva contraseña', ResetPasswordComponent, { token: 't' }],
+    ['confirmación de correo', VerifyEmailComponent, { token: 't' }],
+    ['invitación', AcceptInvitationComponent, { token: 't' }],
+    ['legal', LegalComponent, {}],
+  ];
+
+  it.each(screens)('%s: el logo queda a la izquierda del nombre de la aplicación', (_name, component, query) => {
+    const { root } = setup(component, query);
+    const brand = root.querySelector('.auth-brand')!;
+    expect(brand.firstElementChild!.tagName).toBe('IMG');
+    expect(brand.lastElementChild!.textContent!.trim()).toBe('AGHHabitu');
+    expect(brand.firstElementChild!.compareDocumentPosition(brand.lastElementChild!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('Google: precarga la configuración y el script al mostrar el botón, antes del clic', () => {
+    google.preload.mockClear();
+    setup(LoginComponent);
+    expect(google.preload).toHaveBeenCalledTimes(1);
   });
 });

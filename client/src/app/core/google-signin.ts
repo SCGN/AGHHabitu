@@ -33,8 +33,22 @@ export class GoogleSignIn {
   private readonly session = inject(IamSession);
   private script: Promise<void> | null = null;
 
+  private configRequest: Promise<GoogleConfig> | null = null;
+
+  /** La configuración se pide una vez; si falla, se reintenta en la siguiente llamada. */
   config(): Promise<GoogleConfig> {
-    return this.session.request<GoogleConfig>('/auth/google/config');
+    this.configRequest ??= this.session.request<GoogleConfig>('/auth/google/config').catch((error: unknown) => {
+      this.configRequest = null;
+      throw error;
+    });
+    return this.configRequest;
+  }
+
+  /** Descarga la configuración y el script antes del clic: el navegador solo permite abrir la ventana mientras dura la activación del usuario. */
+  preload(): void {
+    void this.config()
+      .then((config) => (config.enabled ? this.loadScript() : undefined))
+      .catch(() => undefined);
   }
 
   private loadScript(): Promise<void> {

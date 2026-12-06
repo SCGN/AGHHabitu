@@ -72,4 +72,83 @@ describe('AGHFailover en el cliente', () => {
     expect(String(login[0])).toBe('https://active.example/api/v1/auth/login');
     expect(login[1]).toMatchObject({ credentials: 'include' });
   });
+
+  describe('con el backend activo caído', () => {
+    const ACTIVE = 'https://active.example/api/v1';
+    const EMERGENCY = 'https://emergency.example/api/v1';
+    const route = (handlers: { active?: () => Response | Promise<Response>; emergency?: () => Response | Promise<Response>; discovery?: () => Response | Promise<Response> }) =>
+      fetchMock.mockImplementation(async (url: string) => {
+        const target = String(url);
+        if (target.includes('active-server')) return handlers.discovery ? handlers.discovery() : new Response(JSON.stringify({ baseUrl: 'https://active.example' }));
+        if (target.startsWith(ACTIVE)) return handlers.active!();
+        if (target.startsWith(EMERGENCY)) return handlers.emergency!();
+        throw new Error(`URL inesperada ${target}`);
+      });
+    const down = () => {
+      throw new TypeError('Failed to fetch');
+    };
+
+    it('una lectura cuyo backend activo no conecta pasa al backend de emergencia', async () => {
+      await load(config);
+      route({ active: down, emergency: () => ok({ pong: true }) });
+      const failover = TestBed.inject(FailoverApi);
+      const response = await failover.fetch((base) => `${base}/ping`);
+      expect(await response.json()).toEqual({ data: { pong: true } });
+      expect(await failover.activeBase()).toBe(EMERGENCY);
+    });
+
+    it('un backend caído queda descartado aunque Discovery (desfasado) lo siga indicando', async () => {
+      await load(config);
+      route({ active: down, emergency: () => ok({}) });
+      const failover = TestBed.inject(FailoverApi);
+      expect(await failover.activeBase()).toBe(ACTIVE);
+      failover.reportFailure(ACTIVE);
+      expect(await failover.activeBase()).toBe(EMERGENCY);
+    });
+
+    it('si Discovery deja de responder no se vuelve al último backend conocido cuando ese backend ha fallado', async () => {
+      await load(config);
+      route({ active: down, emergency: () => ok({}) });
+      const failover = TestBed.inject(FailoverApi);
+      expect(await failover.activeBase()).toBe(ACTIVE);
+      failover.reportFailure(ACTIVE);
+      route({ active: down, emergency: () => ok({}), discovery: down });
+      expect(await failover.activeBase()).toBe(EMERGENCY);
+    });
+
+    it('una lectura con 503 se reintenta en el siguiente backend; una escritura con 503 no', async () => {
+      await load(config);
+      route({ active: () => new Response('{}', { status: 503 }), emergency: () => ok({ ok: true }) });
+      const failover = TestBed.inject(FailoverApi);
+      expect((await failover.fetch((base) => `${base}/lista`)).status).toBe(200);
+
+      TestBed.resetTestingModule();
+      await load(config);
+      route({ active: () => new Response('{}', { status: 503 }), emergency: () => ok({ ok: true }) });
+      const write = await TestBed.inject(FailoverApi).fetch((base) => `${base}/crear`, { method: 'POST', body: '{}' });
+      expect(write.status).toBe(503);
+    });
+
+    it('una escritura sí se reintenta si la conexión ni siquiera se establece', async () => {
+      await load(config);
+      route({ active: down, emergency: () => ok({ created: true }) });
+      const response = await TestBed.inject(FailoverApi).fetch((base) => `${base}/crear`, { method: 'POST', body: '{}' });
+      expect(await response.json()).toEqual({ data: { created: true } });
+    });
+
+    it('si no queda ningún candidato propaga el fallo de conexión', async () => {
+      await load({ ...config, failoverEmergency: [] });
+      route({ active: down });
+      await expect(TestBed.inject(FailoverApi).fetch((base) => `${base}/ping`)).rejects.toThrow('Failed to fetch');
+    });
+
+    it('IamSession: la renovación de sesión también pasa al backend de emergencia', async () => {
+      await load(config);
+      route({ active: down, emergency: () => new Response('{}', { status: 401 }) });
+      expect(await (TestBed.inject(IamSession) as unknown as { renewSession(): Promise<boolean> }).renewSession()).toBe(false);
+      const urls = fetchMock.mock.calls.map(([url]) => String(url));
+      expect(urls).toContain(`${ACTIVE}/auth/refresh`);
+      expect(urls).toContain(`${EMERGENCY}/auth/refresh`);
+    });
+  });
 });

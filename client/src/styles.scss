@@ -100,7 +100,10 @@ input[type='checkbox'] { width: auto; }
 
 .google-btn { display: flex; justify-content: center; margin-bottom: 4px; min-height: 40px; }
 
-.auth-brand-logo { display: block; width: 128px; height: 128px; margin: 0 auto 4px; }
+.auth-brand { display: flex; align-items: center; justify-content: center; gap: 12px; margin-bottom: 8px; }
+.auth-brand-logo { width: 48px; height: 48px; flex: none; }
+.auth-brand-name { font-size: 1.5rem; font-weight: 700; }
+.auth-title { font-size: 1.1rem; font-weight: 600; text-align: center; margin: 0 0 8px; }
 .auth-card { width: min(420px, 100%); display: flex; flex-direction: column; gap: 4px; }
 
 .state-card { max-width: 560px; margin: 48px auto; text-align: center; padding: 24px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }

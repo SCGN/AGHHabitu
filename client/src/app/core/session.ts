@@ -163,12 +163,13 @@ export class IamSession implements HabituSession {
   }
 
   /**
-   * A dónde va una llamada. Sin AGHFailover, a `apiUrl` con cookies. Con AGHFailover, siempre al backend activo que indica Discovery (sin pasar
-   * por el proxy, que puede no tener ruta para la app): `/auth/*` con la cookie de refresco HttpOnly y el resto con el token y sin credenciales.
+   * Llamada a la API. Sin AGHFailover, a `apiUrl` con cookies. Con AGHFailover, siempre al backend activo que indica Discovery (sin pasar
+   * por el proxy, que puede no tener ruta para la app) y, si no responde, al siguiente candidato: `/auth/*` con la cookie de refresco
+   * HttpOnly y el resto con el token y sin credenciales.
    */
-  private async target(path: string): Promise<{ base: string; headers: Record<string, string>; credentials: RequestCredentials }> {
-    if (!this.failover.enabled) return { base: this.apiBaseUrl, headers: {}, credentials: 'include' };
-    return { base: await this.failover.activeBase(), headers: {}, credentials: path.startsWith('/auth') ? 'include' : 'omit' };
+  private fetchApi(path: string, init: RequestInit): Promise<Response> {
+    if (!this.failover.enabled) return fetch(`${this.apiBaseUrl}${path}`, { ...init, credentials: 'include' });
+    return this.failover.fetch((base) => `${base}${path}`, { ...init, credentials: path.startsWith('/auth') ? 'include' : 'omit' });
   }
 
   /** Llamada a la API de la app. Con `auth` añade el token de acceso y, si caducó, renueva la sesión una vez. */
@@ -176,8 +177,7 @@ export class IamSession implements HabituSession {
     const { auth = false, ...rest } = init;
     const headers: Record<string, string> = { ...(rest.body ? { 'content-type': 'application/json' } : {}), ...(rest.headers as Record<string, string>) };
     if (auth) headers['authorization'] = `Bearer ${await this.getToken()}`;
-    const target = await this.target(path);
-    const response = await fetch(`${target.base}${path}`, { ...rest, headers: { ...target.headers, ...headers }, credentials: target.credentials });
+    const response = await this.fetchApi(path, { ...rest, headers });
     if (response.status === 401 && auth && !renewed && (await this.renewSession())) return this.request<T>(path, init, true);
     if (response.status === 204) return undefined as T;
     const body = (await response.json().catch(() => null)) as { data?: T; error?: { message?: string; code?: string } } | null;
@@ -313,8 +313,7 @@ export class IamSession implements HabituSession {
 
   /** Renovación compartida: la cookie de refresh rota en cada uso, así que dos renovaciones a la vez invalidarían la sesión. */
   private renewSession(): Promise<boolean> {
-    this.renewing ??= this.target('/auth/refresh')
-      .then((target) => fetch(`${target.base}/auth/refresh`, { method: 'POST', credentials: target.credentials }))
+    this.renewing ??= this.fetchApi('/auth/refresh', { method: 'POST' })
       .then(async (response) => {
         if (!response.ok) {
           if ((await this.requestParentHandoff()) === 'opened') return true;

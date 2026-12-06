@@ -15,7 +15,7 @@ import { createMfaService } from './modules/iam/mfa.service';
 import { createPrivacyService, setPrivacyService } from './modules/iam/privacy.service';
 import { isPwnedPassword } from './modules/iam/pwned';
 import { createSmtpMailer } from './modules/iam/smtp-mailer';
-import { googleSecretResolver, infisicalSmtpPassword, smtpFrom } from './modules/iam/smtp-config';
+import { googleSecretResolver, infisicalSmtpPassword, logAuthConfigWarnings, smtpFrom } from './modules/iam/smtp-config';
 import { createAccessTokenSigner } from './modules/iam/tokens';
 import { eventHandlers } from './events/handlers';
 import { apiManualRoutes } from './modules/api-manual/api-manual.routes';
@@ -99,6 +99,7 @@ export async function buildApp(overrides: ServiceOverrides = {}): Promise<Fastif
     ipPepper: config.IAM_IP_PEPPER,
   });
   const googleSecret = googleSecretResolver();
+  logAuthConfigWarnings();
   const google =
     overrides.googleVerifier || (config.GOOGLE_CLIENT_ID && googleSecret)
       ? {
