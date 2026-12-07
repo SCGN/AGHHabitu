@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { authConfigWarnings, type AuthConfigState } from './smtp-config';
+import { authConfigWarnings, type AuthConfigState } from './auth-config-warnings';
 
 const complete: AuthConfigState = { production: true, googleClientId: true, googleSecret: true, smtpHost: true, smtpPassword: true };
 const only = (state: AuthConfigState, fragment: string) => {
