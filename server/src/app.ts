@@ -16,7 +16,7 @@ import { createMfaService } from './modules/iam/mfa.service';
 import { createPrivacyService, setPrivacyService } from './modules/iam/privacy.service';
 import { isPwnedPassword } from './modules/iam/pwned';
 import { createSmtpMailer } from './modules/iam/smtp-mailer';
-import { googleSecretResolver, infisicalSmtpPassword, logAuthConfigWarnings, smtpFrom } from './modules/iam/smtp-config';
+import { gmailApiMailer, googleSecretResolver, infisicalSmtpPassword, logAuthConfigWarnings, smtpFrom } from './modules/iam/smtp-config';
 import { createAccessTokenSigner } from './modules/iam/tokens';
 import { eventHandlers } from './events/handlers';
 import { apiManualRoutes } from './modules/api-manual/api-manual.routes';
@@ -89,6 +89,7 @@ export async function buildApp(overrides: ServiceOverrides = {}): Promise<Fastif
   const smtpPassword = infisicalSmtpPassword();
   const mailer =
     overrides.mailer ??
+    gmailApiMailer() ??
     (config.SMTP_HOST
       ? createSmtpMailer({ host: config.SMTP_HOST, port: config.SMTP_PORT, secure: config.SMTP_SECURE, user: config.SMTP_USER, pass: config.SMTP_PASSWORD, resolvePassword: smtpPassword, from: smtpFrom() })
       : consoleMailer);

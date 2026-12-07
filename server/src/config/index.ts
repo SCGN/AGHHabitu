@@ -41,6 +41,10 @@ const envSchema = z.object({
   /** Remitente alternativo: dirección y nombre por separado (tienen prioridad sobre SMTP_FROM). */
   EMAIL_FROM: z.string().optional().or(z.literal('').transform(() => undefined)),
   EMAIL_FROM_NAME: z.string().optional().or(z.literal('').transform(() => undefined)),
+  /** Correo por la API HTTPS de Gmail (sin SMTP, que Render gratuito bloquea). Tiene prioridad sobre SMTP_HOST. */
+  GMAIL_CLIENT_ID: z.string().optional().or(z.literal('').transform(() => undefined)),
+  GMAIL_CLIENT_SECRET: z.string().optional().or(z.literal('').transform(() => undefined)),
+  GMAIL_REFRESH_TOKEN: z.string().optional().or(z.literal('').transform(() => undefined)),
   /** Contraseña SMTP en Infisical (Machine Identity). Se usa si SMTP_PASSWORD está vacío. */
   INFISICAL_API_URL_GOOGLE: z.string().optional().or(z.literal('').transform(() => undefined)),
   INFISICAL_CLIENT_ID_GOOGLE: z.string().optional().or(z.literal('').transform(() => undefined)),

@@ -1,10 +1,18 @@
 import { config } from '../../config';
 import { authConfigWarnings } from './auth-config-warnings';
+import { createGmailApiMailer } from './gmail-mailer';
 import { fetchInfisicalSecret } from './infisical';
+import type { Mailer } from './mailer';
 
 /** Remitente: `EMAIL_FROM_NAME <EMAIL_FROM>` si existen; si no, `SMTP_FROM`. */
 export function smtpFrom(): string {
   return config.EMAIL_FROM ? (config.EMAIL_FROM_NAME ? `${config.EMAIL_FROM_NAME} <${config.EMAIL_FROM}>` : config.EMAIL_FROM) : config.SMTP_FROM;
+}
+
+/** Correo por la API de Gmail si están las tres credenciales; si no, `undefined` y se usa SMTP. */
+export function gmailApiMailer(): Mailer | undefined {
+  const { GMAIL_CLIENT_ID: clientId, GMAIL_CLIENT_SECRET: clientSecret, GMAIL_REFRESH_TOKEN: refreshToken } = config;
+  return clientId && clientSecret && refreshToken ? createGmailApiMailer({ clientId, clientSecret, refreshToken, from: smtpFrom() }) : undefined;
 }
 
 /** Función que pide un secreto a Infisical, o `undefined` si faltan las credenciales de la Machine Identity o el nombre del secreto. */
@@ -41,7 +49,7 @@ export function logAuthConfigWarnings(): void {
     production: config.NODE_ENV === 'production',
     googleClientId: Boolean(config.GOOGLE_CLIENT_ID),
     googleSecret: Boolean(config.GOOGLE_CLIENT_SECRET || infisicalSecret(config.INFISICAL_SECRET_GOOGLE_CLIENT_SECRET)),
-    smtpHost: Boolean(config.SMTP_HOST),
-    smtpPassword: Boolean(config.SMTP_PASSWORD || infisicalSmtpPassword()),
+    smtpHost: Boolean(config.SMTP_HOST || gmailApiMailer()),
+    smtpPassword: Boolean(config.SMTP_PASSWORD || infisicalSmtpPassword() || gmailApiMailer()),
   }).forEach((warning) => console.warn(warning));
 }
