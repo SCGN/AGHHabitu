@@ -80,6 +80,18 @@ export const projectListResponseSchema = z.object({
   projects: z.array(projectLookupResponseSchema.shape.project.unwrap()),
 });
 
+/** Alta de un proyecto en el host por cuenta de un usuario; el host aplica la misma política que su propia API. */
+export const projectCreateRequestSchema = z.object({
+  orgId: idSchema,
+  actorId: idSchema,
+  name: z.string().trim().min(2).max(100),
+  prefix: z.string().trim().min(2).max(5).optional(),
+  color: z.string().max(20).nullable().optional(),
+  icon: z.string().max(40).nullable().optional(),
+});
+
+export const projectCreateResponseSchema = z.object({ project: projectLookupResponseSchema.shape.project.unwrap() });
+
 export const userLookupRequestSchema = z.object({ orgId: idSchema, userIds: z.array(idSchema).min(1).max(100) });
 
 /** Solo devuelve usuarios que son miembros de la organización indicada. */
@@ -94,6 +106,7 @@ export const teamLookupResponseSchema = z.object({ teams: z.array(z.object({ id:
 
 export type TeamLookupResponse = z.infer<typeof teamLookupResponseSchema>;
 export type UserLookupResponse = z.infer<typeof userLookupResponseSchema>;
+export type ProjectCreateRequest = z.infer<typeof projectCreateRequestSchema>;
 export type ProjectListResponse = z.infer<typeof projectListResponseSchema>;
 export type ProjectLookupResponse = z.infer<typeof projectLookupResponseSchema>;
 export type NotificationInput = z.infer<typeof notificationInputSchema>;

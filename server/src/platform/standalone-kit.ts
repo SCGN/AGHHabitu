@@ -30,7 +30,7 @@ export function createStandaloneKit(): SatelliteKit {
     relay: async () => {
       throw new Error('Esta aplicación no tiene host: no hay llamadas a través de él');
     },
-    projects: { lookup: async () => null, list: async () => [] },
+    projects: { lookup: async () => null, list: async () => [], create: async () => null },
     users: { lookup: async () => [] },
     teams: { lookup: async () => [] },
     activity: { log: async () => undefined },

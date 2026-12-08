@@ -294,6 +294,98 @@
         ],
         "additionalProperties": false
       },
+      "projectCreateRequest": {
+        "type": "object",
+        "properties": {
+          "orgId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "actorId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "name": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 100
+          },
+          "prefix": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 5
+          },
+          "color": {
+            "type": "string",
+            "maxLength": 20,
+            "nullable": true
+          },
+          "icon": {
+            "type": "string",
+            "maxLength": 40,
+            "nullable": true
+          }
+        },
+        "required": [
+          "orgId",
+          "actorId",
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "projectCreateResponse": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "object",
+            "properties": {
+              "projectId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "orgId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "name": {
+                "type": "string"
+              },
+              "slug": {
+                "type": "string"
+              },
+              "prefix": {
+                "type": "string"
+              },
+              "color": {
+                "type": "string"
+              },
+              "icon": {
+                "type": "string",
+                "nullable": true
+              },
+              "isArchived": {
+                "type": "boolean"
+              },
+              "deletedAt": {
+                "type": "string",
+                "nullable": true
+              }
+            },
+            "required": [
+              "projectId",
+              "orgId",
+              "name",
+              "slug",
+              "prefix"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "project"
+        ],
+        "additionalProperties": false
+      },
       "projectListRequest": {
         "type": "object",
         "properties": {
@@ -2152,6 +2244,44 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/projectListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Firma ausente, inválida, caducada o repetida"
+          },
+          "403": {
+            "description": "La app no está activada en la organización o no tiene permiso para la operación"
+          }
+        }
+      }
+    },
+    "/internal/projects/create": {
+      "post": {
+        "summary": "Crea un proyecto en el host por cuenta de un usuario",
+        "security": [
+          {
+            "appSignatureV2": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/projectCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/projectCreateResponse"
                 }
               }
             }

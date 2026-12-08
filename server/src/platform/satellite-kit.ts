@@ -2,16 +2,18 @@ import type { JWTVerifyGetKey } from 'jose';
 import { handoffRedeemResponseSchema } from './contracts/auth';
 import { isOrgAdminRole } from './contracts/capabilities';
 import {
+  projectCreateResponseSchema,
   projectListResponseSchema,
   projectLookupResponseSchema,
   teamLookupResponseSchema,
   userLookupResponseSchema,
   type ActivityInput,
   type NotificationInput,
+  type ProjectCreateRequest,
 } from './contracts/federation';
 import { createAccessClient } from './access-client';
 import { createAuthenticate, createRequireOrg, type AppUserProjection } from './auth';
-import { createEventPublisher, createHostClient, type EventPublisherOptions } from './host-client';
+import { createEventPublisher, createHostClient, HostCallError, type EventPublisherOptions } from './host-client';
 
 export interface SatelliteKitOptions {
   /** Clave de la app en el catálogo (aud de los tokens que acepta). */
@@ -75,6 +77,18 @@ export function createSatelliteKit(options: SatelliteKitOptions) {
       async list(orgId: string) {
         const raw = await host.post('/internal/projects/list', { orgId });
         return projectListResponseSchema.parse(raw).projects;
+      },
+      /**
+       * Crea el proyecto en el host (lo propaga a todas las apps con project.upserted); el host rechaza a quien no pueda
+       * crear. Devuelve null si el host es anterior a esta ruta (404): el llamante crea entonces un proyecto propio.
+       */
+      async create(input: ProjectCreateRequest) {
+        try {
+          return projectCreateResponseSchema.parse(await host.post('/internal/projects/create', input)).project;
+        } catch (error) {
+          if (error instanceof HostCallError && error.status === 404) return null;
+          throw error;
+        }
       },
     },
     users: {
