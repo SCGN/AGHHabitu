@@ -4,6 +4,7 @@ import { AreaSnapshotCronService } from './modules/area-snapshots/area-snapshot-
 import { WeeklyActionService } from './modules/weekly-actions/weekly-actions.service';
 import { privacyService } from './modules/iam/privacy.service';
 import { startDatabaseFailover } from './shared/database-failover';
+import { startPoolSettingsSync } from './shared/database-pool';
 import { DatabaseInitService } from './shared/db-init';
 import { purgeExpiredNonces, services } from './shared/services';
 
@@ -34,6 +35,7 @@ async function start() {
   try {
     await DatabaseInitService.ensureDatabaseAndSchema(await startDatabaseFailover());
     const app = await buildApp();
+    await startPoolSettingsSync(app.log);
 
     const purgeAccounts = () =>
       privacyService()

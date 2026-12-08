@@ -2566,6 +2566,39 @@
         }
       }
     },
+    "/internal/platform/database-pool": {
+      "post": {
+        "summary": "Ajustes de conexión a la base de datos que el Owner fijó para la app que llama",
+        "security": [
+          {
+            "appSignatureV2": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "settings": {
+                      "type": "object"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Firma ausente, inválida, caducada o repetida"
+          },
+          "403": {
+            "description": "La app no está activada en la organización o no tiene permiso para la operación"
+          }
+        }
+      }
+    },
     "/internal/events/publish": {
       "post": {
         "summary": "Publica un evento en el bus del host",

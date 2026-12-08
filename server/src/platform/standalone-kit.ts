@@ -21,6 +21,7 @@ export function createStandaloneKit(): SatelliteKit {
       size: () => 0,
     },
     settings: { get: async () => ({}) },
+    databasePool: { get: async () => ({}) },
     handoff: {
       redeem: async () => {
         throw new Error('Esta aplicación no tiene host: no hay traspaso de sesión');

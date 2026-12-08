@@ -59,6 +59,17 @@ export function createSatelliteKit(options: SatelliteKitOptions) {
         return raw.settings ?? {};
       },
     },
+    databasePool: {
+      /** Ajustes de conexión a la base de datos que el Owner fijó en GradualHQ para esta app (`{}` si no hay ninguno o el host es anterior). */
+      async get(): Promise<unknown> {
+        try {
+          return ((await host.post('/internal/platform/database-pool', {})) as { settings?: unknown }).settings ?? {};
+        } catch (error) {
+          if (error instanceof HostCallError && error.status === 404) return {};
+          throw error;
+        }
+      },
+    },
     /** Canjea el código de traspaso de sesión que el host entregó al navegador (ruta firmada, un solo uso). */
     handoff: {
       async redeem(code: string) {
