@@ -68,6 +68,8 @@ export interface UserProfile {
   displayName: string;
   isOwner: boolean;
   emailVerified: boolean;
+  /** Foto de perfil que emite el host; `null` muestra las iniciales. */
+  avatarUrl: string | null;
   accounts: AccountSummary[];
 }
 
@@ -148,6 +150,7 @@ export function createIamService(deps: IamDeps) {
       displayName: user.DisplayName,
       isOwner: user.IsOwner,
       emailVerified: user.EmailVerifiedAt !== null,
+      avatarUrl: user.AvatarUrl,
       accounts: user.Memberships.map((m) => ({ id: m.AccountId, name: m.Account.Name, role: m.Role, isPrimary: m.IsPrimary })),
     };
   }

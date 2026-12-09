@@ -2,10 +2,12 @@ import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@ang
 import { injectCan } from '../../core/capabilities';
 import { guarded } from '../../core/guarded';
 import { HabituApi, Leaderboard } from '../../core/habitu-api';
+import { AvatarComponent } from '../../core/ui/avatar.component';
 
 /** Ranking de la organización por XP y activación del sistema de XP y rangos (los valores de XP no son editables). */
 @Component({
   selector: 'fh-ranking',
+  imports: [AvatarComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="row">
@@ -19,7 +21,7 @@ import { HabituApi, Leaderboard } from '../../core/habitu-api';
     } @else {
       <ol class="board">
         @for (entry of board()?.entries ?? []; track entry.userId; let i = $index) {
-          <li class="card row"><strong class="pos">{{ i + 1 }}</strong><span class="grow">{{ entry.userName }}</span><span>{{ entry.totalXp }} XP</span></li>
+          <li class="card row"><strong class="pos">{{ i + 1 }}</strong><gh-avatar [src]="entry.avatarUrl" [name]="entry.userName" /><span class="grow">{{ entry.userName }}</span><span>{{ entry.totalXp }} XP</span></li>
         } @empty {
           <li class="muted">Todavía no hay puntuaciones.</li>
         }

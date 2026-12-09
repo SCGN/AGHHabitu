@@ -24,6 +24,8 @@ interface Profile {
   displayName: string;
   isOwner: boolean;
   emailVerified: boolean;
+  /** Foto de perfil que emite el host; `null` muestra las iniciales. */
+  avatarUrl?: string | null;
   accounts: AccountInfo[];
 }
 
@@ -159,7 +161,12 @@ export class IamSession implements HabituSession {
   }
   get user(): HabituSession['user'] {
     const profile = this._profile();
-    return { id: profile?.id ?? '', email: profile?.email ?? '', fullName: profile?.displayName };
+    return { id: profile?.id ?? '', email: profile?.email ?? '', fullName: profile?.displayName, avatarUrl: profile?.avatarUrl };
+  }
+
+  /** La foto se cambia solo en GradualHQ (Mi cuenta → Perfil). */
+  get hostProfileUrl(): string {
+    return `${this.config.config().hostOrigin}/settings`;
   }
 
   /**

@@ -85,6 +85,12 @@ export function createHostHandoffService(deps: HostHandoffDeps) {
     return claims.sub;
   }
 
+  /** La foto es la que el host emite en cada traspaso; un host anterior (sin el campo) no la borra. */
+  async function syncAvatar(user: { Id: string; AvatarUrl: string | null }, claims: HandoffRedeemResponse): Promise<void> {
+    if (claims.avatarUrl === undefined || claims.avatarUrl === user.AvatarUrl) return;
+    await prisma.iamUser.update({ where: { Id: user.Id }, data: { AvatarUrl: claims.avatarUrl } });
+  }
+
   /** La cuenta local es la organización del host (mismo id) y el usuario pertenece a ella con el rol equivalente. */
   async function ensureAccount(userId: string, claims: HandoffRedeemResponse): Promise<void> {
     if (!UUID.test(claims.org.id)) throw new BadRequestError('Identificador de organización del host no válido', 'HANDOFF_BAD_ORG');
@@ -108,6 +114,7 @@ export function createHostHandoffService(deps: HostHandoffDeps) {
       const userId = await resolveUser(claims);
       const user = await prisma.iamUser.findUniqueOrThrow({ where: { Id: userId } });
       if (user.Status !== 'active' || user.DeletedAt) throw new ForbiddenError('No se puede iniciar sesión con esta cuenta', 'USER_SUSPENDED');
+      await syncAvatar(user, claims);
       await ensureAccount(userId, claims);
       const session = await deps.startSession(userId, input.remember, context, { method: 'gradualhq', accountId: claims.org.id });
       return { session, params: claims.params, orgId: claims.org.id };

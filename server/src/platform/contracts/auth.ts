@@ -28,6 +28,8 @@ export const handoffRedeemResponseSchema = z.object({
   locale: z.string().optional(),
   /** El host solo deja iniciar sesión con el correo verificado; la app no debe vincular ni crear cuentas si es `false`. Ausente en hosts anteriores. */
   emailVerified: z.boolean().optional(),
+  /** Foto del usuario en el host (subida o de Google); `null` si no tiene. Ausente en hosts anteriores. */
+  avatarUrl: z.string().nullable().optional(),
   org: z.object({ id: idSchema, slug: z.string().min(1), name: z.string() }),
   role: z.string().min(1),
   caps: z.array(z.string()),

@@ -1637,6 +1637,10 @@
           "emailVerified": {
             "type": "boolean"
           },
+          "avatarUrl": {
+            "type": "string",
+            "nullable": true
+          },
           "org": {
             "type": "object",
             "properties": {
@@ -2584,6 +2588,40 @@
                   "properties": {
                     "settings": {
                       "type": "object"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Firma ausente, inválida, caducada o repetida"
+          },
+          "403": {
+            "description": "La app no está activada en la organización o no tiene permiso para la operación"
+          }
+        }
+      }
+    },
+    "/internal/platform/storage-key": {
+      "post": {
+        "summary": "Clave de SCGNStorage que el Owner fijó para la app que llama (null si no tiene una gestionada en GradualHQ)",
+        "security": [
+          {
+            "appSignatureV2": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "key": {
+                      "type": "string",
+                      "nullable": true
                     }
                   }
                 }

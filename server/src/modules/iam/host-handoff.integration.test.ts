@@ -56,6 +56,22 @@ describe('traspaso de sesión desde GradualHQ (PostgreSQL real)', () => {
     assert.equal(me.statusCode, 200);
   });
 
+  test('la foto del host se guarda al entrar, llega en /auth/me, se conserva si el host no la envía y se borra si la quita', async () => {
+    const c = claims({ avatarUrl: 'https://lh3.googleusercontent.com/a/foto=s256-c' });
+    const first = await enter(offer(c));
+    assert.equal(first.statusCode, 200, first.body);
+    assert.equal(first.json().data.user.avatarUrl, 'https://lh3.googleusercontent.com/a/foto=s256-c');
+    const me = await h.app.inject({ method: 'GET', url: '/api/v1/auth/me', headers: { authorization: `Bearer ${first.json().data.accessToken}` } });
+    assert.equal(me.json().data.avatarUrl, 'https://lh3.googleusercontent.com/a/foto=s256-c');
+
+    const { avatarUrl: _omitted, ...withoutField } = c;
+    await enter(offer(withoutField));
+    assert.equal((await h.prisma.iamUser.findUniqueOrThrow({ where: { Id: c.sub } })).AvatarUrl, 'https://lh3.googleusercontent.com/a/foto=s256-c');
+
+    await enter(offer({ ...c, avatarUrl: null }));
+    assert.equal((await h.prisma.iamUser.findUniqueOrThrow({ where: { Id: c.sub } })).AvatarUrl, null);
+  });
+
   test('el código se canjea una sola vez', async () => {
     const code = offer(claims());
     assert.equal((await enter(code)).statusCode, 200);

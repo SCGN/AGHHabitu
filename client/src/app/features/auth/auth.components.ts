@@ -5,6 +5,7 @@ import { AbstractControl, FormBuilder, ReactiveFormsModule, ValidationErrors, Va
 import { ActivatedRoute, CanActivateFn, NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { AccountApi } from '../../core/account-api';
 import { NavState } from '../../core/nav-state';
+import { AvatarComponent } from '../../core/ui/avatar.component';
 import { IconComponent } from '../../core/ui/icon.component';
 import { PreferencesService } from '../../core/preferences.service';
 import { GoogleSignIn } from '../../core/google-signin';
@@ -32,14 +33,6 @@ export const authGuard: CanActivateFn = async (_route, state) => {
 /** Evita redirecciones abiertas: solo se admiten rutas internas. */
 export const safeRedirect = (value: string | null | undefined): string => (value && value.startsWith('/') && !value.startsWith('//') ? value : '/');
 
-const initials = (name: string, email: string) =>
-  (name.trim() || email)
-    .split(/[\s@.]+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0]!.toUpperCase())
-    .join('');
-
 /** Estado de envío compartido por los formularios: ocupado, error y ejecución con mensaje de reserva. */
 abstract class FormPage {
   protected readonly busy = signal(false);
@@ -60,7 +53,7 @@ abstract class FormPage {
 
 @Component({
   selector: 'fd-app-shell',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, AppVersionLabel, IconComponent],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, AppVersionLabel, IconComponent, AvatarComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <a class="skip-link" href="#main">Saltar al contenido</a>
@@ -76,12 +69,13 @@ abstract class FormPage {
       }
       <div class="user">
         <button #trigger class="btn user-trigger" type="button" aria-haspopup="menu" [attr.aria-expanded]="menuOpen()" aria-controls="user-menu" (click)="toggleMenu()" (keydown)="triggerKey($event)">
-          <span class="avatar" aria-hidden="true">{{ initials() }}</span><span class="user-name">{{ session.user.fullName || session.user.email }}</span>
+          <gh-avatar [src]="session.user.avatarUrl" [name]="session.user.fullName || session.user.email" /><span class="user-name">{{ session.user.fullName || session.user.email }}</span>
         </button>
         @if (menuOpen()) {
           <div id="user-menu" class="menu card" role="menu" aria-label="Menú de usuario" (keydown)="menuKey($event)">
             <div class="menu-info"><strong>{{ session.user.fullName }}</strong><span class="muted">{{ session.user.email }}</span></div>
             <a role="menuitem" routerLink="/ajustes" (click)="closeMenu(false)">Ajustes</a>
+            <a role="menuitem" [href]="session.hostProfileUrl" target="_blank" rel="noopener" (click)="closeMenu(false)">Cambiar foto en GradualHQ</a>
             <button role="menuitem" type="button" (click)="logout()">Cerrar sesión</button>
           </div>
         }
@@ -117,10 +111,6 @@ export class AppShellComponent {
 
   constructor() {
     void this.preferences.load();
-  }
-
-  protected initials(): string {
-    return initials(this.session.user.fullName ?? '', this.session.user.email);
   }
 
   protected toggleMenu(): void {

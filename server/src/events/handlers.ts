@@ -20,6 +20,8 @@ export function progressPercent(archivedCount: number, pointsTarget: number | nu
   return Math.min(100, Math.round((archivedCount / pointsTarget) * 100));
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 /** Eventos que esta app consume. Los manejadores son idempotentes (la entrega es "al menos una vez"). */
 export const eventHandlers: Record<string, EventHandler> = {
   ...provisioningHandlers,
@@ -46,6 +48,7 @@ export const eventHandlers: Record<string, EventHandler> = {
       where: { Id: user.userId },
       data: { Email: user.email, ...(user.fullName ? { FullName: user.fullName } : {}), AvatarUrl: user.avatarUrl ?? null },
     });
+    if (UUID.test(user.userId)) await prisma.iamUser.updateMany({ where: { Id: user.userId }, data: { AvatarUrl: user.avatarUrl ?? null } });
   },
 
   [EVENT_TYPES.cardProgressChanged]: async (event) => {

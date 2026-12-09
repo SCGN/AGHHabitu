@@ -361,6 +361,7 @@ model IamUser {
   LastLoginAt     DateTime? @map("last_login_at") @db.Timestamptz(6)
   TrialKey        String?   @map("trial_key") @db.VarChar(254)
   AvatarAssetId   String?   @map("avatar_asset_id") @db.Uuid
+  AvatarUrl       String?   @map("avatar_url") @db.VarChar(500)
   CreatedAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   UpdatedAt       DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
   DeletedAt       DateTime? @map("deleted_at") @db.Timestamptz(6)

@@ -222,7 +222,7 @@ describe('menú de usuario (AppShellComponent)', () => {
     fixture.detectChanges();
   };
 
-  it('es un botón con aria-haspopup y aria-expanded que abre un menú con Ajustes y Cerrar sesión', async () => {
+  it('es un botón con aria-haspopup y aria-expanded que abre un menú con Ajustes, Cambiar foto y Cerrar sesión', async () => {
     const { fixture, root } = setup(AppShellComponent);
     const trigger = root.querySelector<HTMLButtonElement>('.user-trigger')!;
     expect(trigger.getAttribute('aria-haspopup')).toBe('menu');
@@ -230,7 +230,7 @@ describe('menú de usuario (AppShellComponent)', () => {
     open(root, fixture);
     expect(trigger.getAttribute('aria-expanded')).toBe('true');
     const items = [...root.querySelectorAll('[role=menuitem]')].map((i) => i.textContent!.trim());
-    expect(items).toEqual(['Ajustes', 'Cerrar sesión']);
+    expect(items).toEqual(['Ajustes', 'Cambiar foto en GradualHQ', 'Cerrar sesión']);
     expect(root.querySelector('.menu-info')!.textContent).toContain('ana@example.com');
   });
 
@@ -244,11 +244,20 @@ describe('menú de usuario (AppShellComponent)', () => {
     menu.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
     expect(document.activeElement).toBe(items[1]);
     menu.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    menu.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
     expect(document.activeElement).toBe(items[0]);
     menu.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     fixture.detectChanges();
     expect(root.querySelector('#user-menu')).toBeNull();
     expect(document.activeElement).toBe(root.querySelector('.user-trigger'));
+  });
+
+  it('muestra la foto del usuario si la tiene y sus iniciales si no, y enlaza a GradualHQ para cambiarla', () => {
+    const { fixture, root } = setup(AppShellComponent);
+    expect(root.querySelector('.user-trigger img')).toBeNull();
+    expect(root.querySelector('.user-trigger gh-avatar')!.textContent!.trim()).not.toBe('');
+    open(root, fixture);
+    expect(root.querySelector<HTMLAnchorElement>('[role=menuitem][target=_blank]')!.getAttribute('rel')).toBe('noopener');
   });
 
   it('un clic fuera lo cierra', () => {
