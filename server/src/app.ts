@@ -1,4 +1,4 @@
-import { databaseFailover } from './shared/database-failover';
+import { reportDatabaseError } from './shared/database-failover';
 import Fastify, { FastifyInstance } from 'fastify';
 import cors from '@fastify/cors';
 import rateLimit from '@fastify/rate-limit';
@@ -51,7 +51,7 @@ export async function buildApp(overrides: ServiceOverrides = {}): Promise<Fastif
 
   // Si la base de datos activa deja de responder, se vuelve a preguntar a AGHFailover cuál es el nodo vigente.
   app.addHook('onError', async (_request, _reply, error) => {
-    await databaseFailover?.onError(error);
+    reportDatabaseError(error);
   });
 
   // Tabla de rutas registradas: el test guarda comprueba que todas figuran en el manual de la API.

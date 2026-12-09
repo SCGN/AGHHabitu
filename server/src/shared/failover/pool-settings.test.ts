@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { afterEach, describe, test } from 'node:test';
-import { clientGraceMs, poolSettingsSchema, retryDelaysMs, setPoolSettings, withPoolParams } from './pool-settings';
+import { POOL_SETTING_DEFINITIONS, clientGraceMs, poolSettingsSchema, retryDelaysMs, sameSettings, setPoolSettings, withPoolParams } from './pool-settings';
 import { createPoolSettingsSync } from './pool-settings-sync';
 
 afterEach(() => setPoolSettings({}));
@@ -32,6 +32,20 @@ describe('ajustes de conexión a la base de datos', () => {
     const url = 'postgresql://u:p@db.example:5434/app?connection_limit=20';
     assert.equal(new URL(withPoolParams(url, {})).searchParams.get('connection_limit'), '20');
     assert.equal(withPoolParams('no es una url', { connectionLimit: 3 }), 'no es una url');
+  });
+
+  test('sin ajuste ni límite en la URL se aplica el tope por defecto; el de la URL y el del Owner mandan', () => {
+    const limitOf = (url: string, settings = {}) => new URL(withPoolParams(url, settings)).searchParams.get('connection_limit');
+    assert.equal(limitOf('postgresql://u:p@db.example:5434/app'), String(POOL_SETTING_DEFINITIONS.connectionLimit.defaultValue));
+    assert.equal(limitOf('postgresql://u:p@db.example:5434/app?connection_limit=20'), '20');
+    assert.equal(limitOf('postgresql://u:p@db.example:5434/app?connection_limit=20', { connectionLimit: 3 }), '3');
+    assert.equal(limitOf('postgresql://u:p@db.example:5434/app', { connectionLimit: 8 }), '8');
+  });
+
+  test('sameSettings ignora el orden de las claves', () => {
+    assert.equal(sameSettings({ connectionLimit: 4, retryAttempts: 1 }, { retryAttempts: 1, connectionLimit: 4 }), true);
+    assert.equal(sameSettings({ connectionLimit: 4 }, { connectionLimit: 5 }), false);
+    assert.equal(sameSettings({}, {}), true);
   });
 
   test('los reintentos y la gracia usan los valores por defecto y obedecen al ajuste', () => {

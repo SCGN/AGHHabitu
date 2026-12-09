@@ -1,4 +1,6 @@
 import { buildApp } from './app';
+import { createShutdown } from './shared/graceful-shutdown';
+import { closeDatabase } from './shared/prisma';
 import { config } from './config';
 import { AreaSnapshotCronService } from './modules/area-snapshots/area-snapshot-cron.service';
 import { WeeklyActionService } from './modules/weekly-actions/weekly-actions.service';
@@ -49,7 +51,14 @@ async function start() {
     AreaSnapshotCronService.start();
     setInterval(() => purgeExpiredNonces().catch((error) => app.log.error(error, 'Error al purgar nonces')), NONCE_PURGE_INTERVAL_MS).unref();
 
-    const shutdown = () => void app.close().then(() => services().events.flush()).then(() => process.exit(0));
+    const shutdown = createShutdown({
+      stopBackgroundWork: () => undefined,
+      closeServer: () => app.close(),
+      flushPending: () => services().events.flush(),
+      closeDatabase,
+      exit: (code) => process.exit(code),
+      onError: (step, error) => app.log.error(error, `Error en el apagado (${step})`),
+    });
     process.on('SIGTERM', shutdown);
     process.on('SIGINT', shutdown);
 

@@ -19,11 +19,11 @@ interface PoolSettingDefinition {
 export const POOL_SETTING_DEFINITIONS = {
   connectionLimit: {
     label: 'Conexiones máximas',
-    description: 'Tamaño del pool de este servidor. La suma de todos los servidores no debe superar max_connections de PostgreSQL.',
+    description: 'Tamaño del pool de este servidor. La suma de todos los servidores (y de un pool retirado por cada uno al cambiar de conexión) no debe superar max_connections de PostgreSQL.',
     unit: 'conexiones',
     min: 1,
     max: 200,
-    defaultValue: null,
+    defaultValue: 5,
     urlParam: 'connection_limit',
   },
   poolTimeoutSeconds: {
@@ -118,6 +118,9 @@ export const poolSettingsSchema = z
 export const POOL_SETTING_SCOPES = ['host', 'gradualhq-kanban', 'gradualhq-document', 'gradualhq-habitu'] as const;
 export type PoolSettingScope = (typeof POOL_SETTING_SCOPES)[number];
 
+/** Sin ajuste del Owner ni `connection_limit` en la URL, Prisma abriría `núcleos*2+1` conexiones por servidor: se fija un tope para repartir `max_connections`. */
+const DEFAULT_CONNECTION_LIMIT = POOL_SETTING_DEFINITIONS.connectionLimit.defaultValue;
+
 /** Añade a la URL de conexión los ajustes que Prisma lee de ella; el resto de parámetros de la URL se conservan. */
 export function withPoolParams(url: string, settings: PoolSettings): string {
   let parsed: URL;
@@ -131,12 +134,16 @@ export function withPoolParams(url: string, settings: PoolSettings): string {
     const value = settings[key];
     if (definition.urlParam && value !== undefined) parsed.searchParams.set(definition.urlParam, String(value));
   }
+  if (!parsed.searchParams.has('connection_limit')) parsed.searchParams.set('connection_limit', String(DEFAULT_CONNECTION_LIMIT));
   return parsed.toString();
 }
 
 let current: PoolSettings = {};
 
 export const currentPoolSettings = (): PoolSettings => current;
+
+/** ¿Son iguales dos juegos de ajustes (sin importar el orden de las claves)? */
+export const sameSettings = (a: PoolSettings, b: PoolSettings): boolean => JSON.stringify(Object.entries(a).sort()) === JSON.stringify(Object.entries(b).sort());
 
 export function setPoolSettings(settings: PoolSettings): void {
   current = { ...settings };

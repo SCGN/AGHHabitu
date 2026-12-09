@@ -1,4 +1,4 @@
-import { currentPoolSettings, poolSettingsSchema, type PoolSettings } from './pool-settings';
+import { currentPoolSettings, poolSettingsSchema, sameSettings, type PoolSettings } from './pool-settings';
 
 export interface PoolSettingsSyncOptions {
   /** Ajustes que el host tiene guardados para este servidor. */
@@ -7,8 +7,6 @@ export interface PoolSettingsSyncOptions {
   info: (message: string) => void;
   warn: (message: string, error?: unknown) => void;
 }
-
-const sameSettings = (a: PoolSettings, b: PoolSettings): boolean => JSON.stringify(Object.entries(a).sort()) === JSON.stringify(Object.entries(b).sort());
 
 /**
  * Mantiene los ajustes de conexión al día con los que el Owner fija en el host. Una respuesta inválida o un host caído

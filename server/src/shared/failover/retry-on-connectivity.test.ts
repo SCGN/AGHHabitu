@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { retryOnConnectivityError } from './retry-on-connectivity';
+import { isReadOperation, retryOnConnectivityError } from './retry-on-connectivity';
 
 const connectionClosed = () => Object.assign(new Error('Server has closed the connection.'), { code: 'P1017' });
 
@@ -38,5 +38,41 @@ describe('reintento ante conexiones cortadas', () => {
       /closed the connection/,
     );
     assert.equal(calls, 3);
+  });
+
+  test('una escritura no se repite si la conexión se corta a mitad (podría haberse confirmado)', async () => {
+    let calls = 0;
+    await assert.rejects(
+      retryOnConnectivityError(
+        async () => {
+          calls += 1;
+          throw connectionClosed();
+        },
+        [1, 1],
+        { idempotent: false },
+      ),
+      /closed the connection/,
+    );
+    assert.equal(calls, 1);
+  });
+
+  test('una escritura sí se repite si la conexión no llegó a establecerse', async () => {
+    let calls = 0;
+    const result = await retryOnConnectivityError(
+      async () => {
+        calls += 1;
+        if (calls < 3) throw Object.assign(new Error("Can't reach database server at `db:5432`"), { code: 'P1001' });
+        return 'ok';
+      },
+      [1, 1],
+      { idempotent: false },
+    );
+    assert.equal(result, 'ok');
+    assert.equal(calls, 3);
+  });
+
+  test('qué operaciones de Prisma son lecturas', () => {
+    for (const operation of ['findMany', 'findUnique', 'findFirstOrThrow', 'count', 'aggregate', 'groupBy']) assert.equal(isReadOperation(operation), true, operation);
+    for (const operation of ['create', 'createMany', 'update', 'upsert', 'delete', 'deleteMany', '$queryRaw', '$executeRaw']) assert.equal(isReadOperation(operation), false, operation);
   });
 });
