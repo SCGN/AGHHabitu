@@ -13,7 +13,7 @@ declare global {
     google?: {
       accounts: {
         oauth2: {
-          initCodeClient(config: { client_id: string; scope: string; ux_mode: 'popup'; callback: (response: GoogleCodeResponse) => void; error_callback?: () => void }): GoogleCodeClient;
+          initCodeClient(config: { client_id: string; scope: string; include_granted_scopes: boolean; ux_mode: 'popup'; callback: (response: GoogleCodeResponse) => void; error_callback?: () => void }): GoogleCodeClient;
         };
       };
     };
@@ -74,6 +74,7 @@ export class GoogleSignIn {
       const client = window.google!.accounts.oauth2.initCodeClient({
         client_id: clientId,
         scope: 'openid email profile',
+        include_granted_scopes: false,
         ux_mode: 'popup',
         callback: (response) => (response.code ? resolve(response.code) : reject(new Error(response.error ?? 'Acceso cancelado'))),
         error_callback: () => reject(new Error('Acceso con Google cancelado')),
