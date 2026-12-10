@@ -7,6 +7,7 @@ import { AccountApi } from '../../core/account-api';
 import { NavState } from '../../core/nav-state';
 import { AvatarComponent } from '../../core/ui/avatar.component';
 import { IconComponent } from '../../core/ui/icon.component';
+import { NavIconComponent } from '../../core/ui/nav-icon.component';
 import { PreferencesService } from '../../core/preferences.service';
 import { GoogleSignIn } from '../../core/google-signin';
 import { AuthError, IamSession } from '../../core/session';
@@ -53,7 +54,7 @@ abstract class FormPage {
 
 @Component({
   selector: 'fd-app-shell',
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, AppVersionLabel, IconComponent, AvatarComponent],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, AppVersionLabel, IconComponent, NavIconComponent, AvatarComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <a class="skip-link" href="#main">Saltar al contenido</a>
@@ -85,9 +86,9 @@ abstract class FormPage {
       <div class="nav-backdrop" (click)="nav.close()"></div>
       <nav id="side-nav" class="sidebar" aria-label="Principal">
         <ul>
-          <li><a routerLink="/" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }">Proyectos</a></li>
-          <li><a routerLink="/ajustes" routerLinkActive="active">Ajustes</a></li>
-          @if (session.role === 'owner') { <li><a routerLink="/ajustes/manual-api" routerLinkActive="active">Manual de la API</a></li> }
+          <li><a routerLink="/" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }"><gh-nav-icon class="nav-icon" name="projects" /><span>Proyectos</span></a></li>
+          <li><a routerLink="/ajustes" routerLinkActive="active"><gh-nav-icon class="nav-icon" name="settings" /><span>Ajustes</span></a></li>
+          @if (session.role === 'owner') { <li><a routerLink="/ajustes/manual-api" routerLinkActive="active"><gh-nav-icon class="nav-icon" name="manual" /><span>Manual de la API</span></a></li> }
         </ul>
       </nav>
       <main id="main" class="content" tabindex="-1">

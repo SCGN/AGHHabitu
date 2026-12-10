@@ -51,6 +51,7 @@ $bp-lg: 1024px;
   @include from($bp-lg) {
     .shell-body[data-nav='right'] { flex-direction: row-reverse; .sidebar { border-right: 0; border-left: 1px solid var(--border); } }
     .shell-body[data-collapsed='true'] .sidebar { display: none; }
+    .sidebar { width: max-content; min-width: 168px; max-width: 300px; }
   }
 
   // Compacto y medio (< 1024): el menu lateral es un cajon que se abre con el boton de menu de la cabecera.
@@ -105,6 +106,13 @@ $bp-lg: 1024px;
       td:first-child { flex-direction: column; align-items: flex-start; text-align: left; gap: 0; }
     }
   }
+
+  // Iconos del menu lateral: alineados con la etiqueta y con un pequeno movimiento al pasar el raton.
+  .sidebar :is(a, .group, .disabled) { display: flex; align-items: center; gap: 10px; }
+  .sidebar .nav-icon { color: var(--muted); transition: color .2s ease, transform .3s cubic-bezier(.34, 1.56, .64, 1); }
+  .sidebar :is(a, .group):hover .nav-icon { color: var(--primary); transform: translateY(-1px) scale(1.15) rotate(-6deg); }
+  .sidebar a.active .nav-icon { color: var(--primary); }
+  @media (prefers-reduced-motion: reduce) { .sidebar .nav-icon { transition: color .2s ease; } .sidebar :is(a, .group):hover .nav-icon { transform: none; } }
 
   // Punteros gruesos (dedo): objetivos de al menos 44 px y campos de 16 px para que iOS no haga zoom.
   @include touch {
