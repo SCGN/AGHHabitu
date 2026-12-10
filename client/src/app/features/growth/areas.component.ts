@@ -1,6 +1,7 @@
 import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { Area, AreaXp, HabituApi } from '../../core/habitu-api';
+import { DataCache } from '../../core/cache/data-cache';
 import { guarded } from '../../core/guarded';
 import { injectCan } from '../../core/capabilities';
 
@@ -53,6 +54,7 @@ interface AreaCard {
 })
 export class AreasComponent implements OnInit {
   private readonly api = inject(HabituApi);
+  private readonly cache = inject(DataCache);
   protected readonly can = injectCan();
   protected readonly areas = signal<AreaCard[]>([]);
   protected readonly loaded = signal(false);
@@ -64,10 +66,21 @@ export class AreasComponent implements OnInit {
   }
 
   private async load(): Promise<void> {
-    await this.run(async () => {
-      const areas = await this.api.listAreas();
-      this.areas.set(await Promise.all(areas.map(async (area) => ({ area, xp: await this.api.areaXp(area.Id).catch(() => null) }))));
-    }, 'No se pudieron cargar las áreas');
+    await this.run(
+      () =>
+        this.cache.swr(
+          'areas',
+          async () => {
+            const areas = await this.api.listAreas();
+            return Promise.all(areas.map(async (area) => ({ area, xp: await this.api.areaXp(area.Id).catch(() => null) })));
+          },
+          (cards) => {
+            this.areas.set(cards);
+            this.loaded.set(true);
+          },
+        ),
+      'No se pudieron cargar las áreas',
+    );
     this.loaded.set(true);
   }
 
@@ -76,6 +89,7 @@ export class AreasComponent implements OnInit {
     if (!name.value.trim()) return;
     if (await this.run(async () => void (await this.api.createArea({ name: name.value.trim(), color: color.value.toUpperCase() })))) {
       name.value = '';
+      this.cache.invalidate('areas');
       await this.load();
     }
   }

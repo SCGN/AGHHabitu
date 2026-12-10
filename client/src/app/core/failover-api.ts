@@ -5,6 +5,15 @@ const BASE_TTL_MS = 30_000;
 const BLOCK_TTL_MS = 120_000;
 const DISCOVERY_TIMEOUT_MS = 8_000;
 const MAX_ATTEMPTS = 3;
+const REMEMBERED_KEY = 'gradualhq.failover';
+/** Pasado este tiempo el backend recordado ya no se usa sin consultar antes a Discovery. */
+const REMEMBERED_TTL_MS = 10 * 60_000;
+
+interface RememberedRoute {
+  key: string;
+  base: string;
+  at: number;
+}
 
 const trimSlash = (url: string) => url.replace(/\/+$/, '');
 const isIdempotent = (method?: string) => ['GET', 'HEAD'].includes((method ?? 'GET').toUpperCase());
@@ -32,14 +41,61 @@ export class FailoverApi {
     const { apiUrl } = this.config.config();
     if (!this.enabled) return apiUrl;
     if (this.cached && Date.now() - this.cached.at < BASE_TTL_MS) return this.cached.base;
+    const remembered = this.cached ? null : this.readRemembered();
+    if (remembered) {
+      this.cached = { base: remembered.base, at: Date.now() };
+      void this.startResolving().catch(() => undefined);
+      return remembered.base;
+    }
+    return this.startResolving();
+  }
+
+  private startResolving(): Promise<string> {
     this.resolving ??= this.resolve().finally(() => (this.resolving = null));
     return this.resolving;
+  }
+
+  private routeKey(): string {
+    const { failoverApp, apiUrl } = this.config.config();
+    return `${failoverApp}|${apiUrl}`;
+  }
+
+  private readRememberedRaw(): RememberedRoute | null {
+    return JSON.parse(localStorage.getItem(REMEMBERED_KEY) ?? 'null') as RememberedRoute | null;
+  }
+
+  /** Último backend que Discovery dio por activo: se usa al instante al arrancar y Discovery lo confirma (o corrige) en segundo plano. */
+  private readRemembered(): RememberedRoute | null {
+    try {
+      const stored = this.readRememberedRaw();
+      const valid = stored && stored.key === this.routeKey() && typeof stored.base === 'string' && Date.now() - stored.at < REMEMBERED_TTL_MS;
+      return valid && !this.isBlocked(stored.base) ? stored : null;
+    } catch {
+      return null;
+    }
+  }
+
+  private remember(base: string): void {
+    try {
+      localStorage.setItem(REMEMBERED_KEY, JSON.stringify({ key: this.routeKey(), base, at: Date.now() } satisfies RememberedRoute));
+    } catch {
+      // sin almacenamiento: solo se pierde la aceleración del próximo arranque
+    }
+  }
+
+  private forget(base: string): void {
+    try {
+      if (this.readRememberedRaw()?.base === base) localStorage.removeItem(REMEMBERED_KEY);
+    } catch {
+      // nada que olvidar
+    }
   }
 
   /** Marca un backend como caído: la siguiente resolución lo evita mientras haya otro candidato. */
   reportFailure(base: string): void {
     this.blocked.set(base, Date.now() + BLOCK_TTL_MS);
     if (this.cached?.base === base) this.cached = null;
+    this.forget(base);
   }
 
   /**
@@ -79,6 +135,7 @@ export class FailoverApi {
     const candidates = [discovered, this.lastDiscovered, ...failoverEmergency.map((url) => `${trimSlash(url)}${apiPath}`)].filter((base): base is string => !!base);
     const base = candidates.find((candidate) => !this.isBlocked(candidate)) ?? candidates[0] ?? apiUrl;
     this.cached = { base, at: Date.now() };
+    if (discovered && base === discovered) this.remember(base);
     return base;
   }
 

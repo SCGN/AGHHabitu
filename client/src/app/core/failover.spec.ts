@@ -152,3 +152,44 @@ describe('AGHFailover en el cliente', () => {
     });
   });
 });
+
+describe('AGHFailover: camino recordado', () => {
+  const fetchMock = vi.fn();
+  beforeEach(() => {
+    fetchMock.mockReset();
+    vi.stubGlobal('fetch', fetchMock);
+    localStorage.clear();
+    TestBed.configureTestingModule({});
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  const configure = async () => {
+    fetchMock.mockImplementationOnce(async () => new Response(JSON.stringify(config)));
+    await TestBed.inject(ConfigService).load();
+  };
+
+  it('usa al instante el backend recordado y confirma con Discovery en segundo plano', async () => {
+    await configure();
+    localStorage.setItem('gradualhq.failover', JSON.stringify({ key: `app-key|${PROXY}`, base: 'https://recordado.example/api/v1', at: Date.now() }));
+    fetchMock.mockImplementation(() => new Promise(() => undefined));
+    expect(await TestBed.inject(FailoverApi).activeBase()).toBe('https://recordado.example/api/v1');
+    expect(fetchMock.mock.calls.some(([url]) => String(url).includes('/active-server'))).toBe(true);
+  });
+
+  it('guarda el backend que Discovery da por activo', async () => {
+    await configure();
+    fetchMock.mockImplementation(async () => new Response(JSON.stringify({ baseUrl: 'https://active.example' })));
+    await TestBed.inject(FailoverApi).activeBase();
+    expect(JSON.parse(localStorage.getItem('gradualhq.failover')!).base).toBe('https://active.example/api/v1');
+  });
+
+  it('un camino caducado no se usa y uno que falla se olvida', async () => {
+    await configure();
+    localStorage.setItem('gradualhq.failover', JSON.stringify({ key: `app-key|${PROXY}`, base: 'https://viejo.example/api/v1', at: Date.now() - 11 * 60_000 }));
+    fetchMock.mockImplementation(async () => new Response(JSON.stringify({ baseUrl: 'https://nuevo.example' })));
+    const failover = TestBed.inject(FailoverApi);
+    expect(await failover.activeBase()).toBe('https://nuevo.example/api/v1');
+    failover.reportFailure('https://nuevo.example/api/v1');
+    expect(localStorage.getItem('gradualhq.failover')).toBeNull();
+  });
+});

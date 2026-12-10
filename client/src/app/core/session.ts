@@ -2,6 +2,8 @@ import { Injectable, InjectionToken, computed, inject, signal } from '@angular/c
 import type { HabituSession } from './platform-contracts';
 import { ConfigService } from './config.service';
 import { FailoverApi } from './failover-api';
+import { clearDataCache } from './cache/cache-storage';
+import { mark } from './perf/perf-marks';
 
 /** Sesión de la app: la implementa IamSession. La app solo conoce esta interfaz. */
 export const HABITU_SESSION = new InjectionToken<HabituSession>('HABITU_SESSION');
@@ -310,6 +312,7 @@ export class IamSession implements HabituSession {
   }
 
   private clear(): void {
+    clearDataCache();
     sessionMarker(false);
     handoffMarker(false);
     this.accessToken = null;
@@ -340,6 +343,7 @@ export class IamSession implements HabituSession {
    * propia solo se usa si el host no responde. Fuera de GradualHQ solo vale el login propio de esta app (nunca una sesión de traspaso de otra pestaña).
    */
   async restore(): Promise<void> {
+    mark('app-restore-start');
     try {
       this.listenForHostLogout();
       const code = takeHandoffCode();
@@ -348,6 +352,7 @@ export class IamSession implements HabituSession {
       if (sessionMarker() || handoffMarker()) await this.renewSession();
     } finally {
       this.restored.set(true);
+      mark('app-restored');
     }
   }
 

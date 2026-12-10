@@ -1,37 +1,26 @@
 import type { Route } from '@angular/router';
 import { ownerGuard } from './core/owner';
-import { ApiManualComponent } from './features/settings/api-manual.component';
-import { SettingsComponent } from './features/settings/settings.component';
-import { AreaDetailComponent } from './features/growth/area-detail.component';
-import { AreasComponent } from './features/growth/areas.component';
-import { GoalsComponent } from './features/growth/goals.component';
-import { HabitsComponent } from './features/growth/habits.component';
-import { JournalComponent } from './features/growth/journal.component';
-import { LayoutComponent } from './features/growth/layout.component';
-import { RankingComponent } from './features/growth/ranking.component';
-import { WeekComponent } from './features/growth/week.component';
-import { WinsComponent } from './features/growth/wins.component';
 
 export function habituRoutes(): Route[] {
   return [
     {
       path: '',
-      component: LayoutComponent,
+      loadComponent: () => import('./features/growth/layout.component').then((m) => m.LayoutComponent),
       children: [
-        { path: '', pathMatch: 'full', component: AreasComponent },
-        { path: 'areas/:areaId', component: AreaDetailComponent },
-        { path: 'goals', component: GoalsComponent },
-        { path: 'week', component: WeekComponent },
-        { path: 'habits', component: HabitsComponent },
-        { path: 'journal', component: JournalComponent },
-        { path: 'wins', component: WinsComponent },
-        { path: 'ranking', component: RankingComponent },
+        { path: '', pathMatch: 'full', loadComponent: () => import('./features/growth/areas.component').then((m) => m.AreasComponent) },
+        { path: 'areas/:areaId', loadComponent: () => import('./features/growth/area-detail.component').then((m) => m.AreaDetailComponent) },
+        { path: 'goals', loadComponent: () => import('./features/growth/goals.component').then((m) => m.GoalsComponent) },
+        { path: 'week', loadComponent: () => import('./features/growth/week.component').then((m) => m.WeekComponent) },
+        { path: 'habits', loadComponent: () => import('./features/growth/habits.component').then((m) => m.HabitsComponent) },
+        { path: 'journal', loadComponent: () => import('./features/growth/journal.component').then((m) => m.JournalComponent) },
+        { path: 'wins', loadComponent: () => import('./features/growth/wins.component').then((m) => m.WinsComponent) },
+        { path: 'ranking', loadComponent: () => import('./features/growth/ranking.component').then((m) => m.RankingComponent) },
         {
           path: 'ajustes/manual-api',
           canActivate: [ownerGuard],
           children: [
-            { path: '', pathMatch: 'full', component: SettingsComponent },
-            { path: 'api-manual', component: ApiManualComponent },
+            { path: '', pathMatch: 'full', loadComponent: () => import('./features/settings/settings.component').then((m) => m.SettingsComponent) },
+            { path: 'api-manual', loadComponent: () => import('./features/settings/api-manual.component').then((m) => m.ApiManualComponent) },
           ],
         },
       ],

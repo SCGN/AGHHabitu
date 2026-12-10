@@ -13,7 +13,6 @@ import {
   VerifyEmailComponent,
   authGuard,
 } from './features/auth/auth.components';
-import { AccountSettingsComponent } from './features/account/account.components';
 
 /** Identidad propia (ADR 0002): acceso, registro y recuperación contra la API de esta aplicación. */
 export const routes: Routes = [
@@ -28,7 +27,7 @@ export const routes: Routes = [
     component: AppShellComponent,
     canActivate: [authGuard],
     providers: [{ provide: HABITU_SESSION, useExisting: IamSession }, HabituApi],
-    children: [{ path: 'accept-invitation', component: AcceptInvitationComponent }, { path: 'ajustes', pathMatch: 'full', component: AccountSettingsComponent }, ...habituRoutes()],
+    children: [{ path: 'accept-invitation', component: AcceptInvitationComponent }, { path: 'ajustes', pathMatch: 'full', loadComponent: () => import('./features/account/account.components').then((m) => m.AccountSettingsComponent) }, ...habituRoutes()],
   },
   { path: '**', redirectTo: '' },
 ];
