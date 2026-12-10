@@ -69,7 +69,7 @@ abstract class FormPage {
       }
       <div class="user">
         <button #trigger class="btn user-trigger" type="button" aria-haspopup="menu" [attr.aria-expanded]="menuOpen()" aria-controls="user-menu" (click)="toggleMenu()" (keydown)="triggerKey($event)">
-          <gh-avatar [src]="session.user.avatarUrl" [name]="session.user.fullName || session.user.email" /><span class="user-name">{{ session.user.fullName || session.user.email }}</span>
+          <gh-avatar [src]="session.user.avatarUrl" [name]="session.user.fullName || session.user.email" [size]="36" /><span class="user-name">{{ session.user.fullName || session.user.email }}</span>
         </button>
         @if (menuOpen()) {
           <div id="user-menu" class="menu card" role="menu" aria-label="Menú de usuario" (keydown)="menuKey($event)">
