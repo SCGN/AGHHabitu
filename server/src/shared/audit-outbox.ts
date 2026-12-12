@@ -2,7 +2,8 @@ import type { Prisma } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { createDurableOutbox, type DurableOutbox } from './failover/durable-outbox';
-import { prisma } from './prisma';
+import { prisma, setOutageWriteEnqueue } from './prisma';
+import { applyQueuedWrite, QUEUED_WRITE_KIND, type QueuedWrite } from './failover/outage-write-queue';
 import { databaseFailover } from './database-failover';
 
 /** Evento de auditoría (`iam_events`) que no debe perderse aunque no haya nodo activo de PostgreSQL. */
@@ -39,12 +40,15 @@ async function applyAuditEvent(payload: AuditEventPayload, opId: string): Promis
   });
 }
 
+const applyQueuedPrismaWrite = (write: QueuedWrite): Promise<void> =>
+  applyQueuedWrite(write, (model) => (prisma as unknown as Record<string, Record<string, (args: unknown) => Promise<unknown>>>)[model.charAt(0).toLowerCase() + model.slice(1)]!);
+
 let outbox: DurableOutbox | undefined;
 
 function auditOutbox(): DurableOutbox {
   outbox ??= createDurableOutbox({
     file: path.join(outboxDirectory(), 'outbox.db'),
-    handlers: { iam_event: applyAuditEvent },
+    handlers: { iam_event: applyAuditEvent, [QUEUED_WRITE_KIND]: applyQueuedPrismaWrite },
     budgetMs: Number(process.env.OUTBOX_BUDGET_MS) || undefined,
     onDatabaseError: (error) => databaseFailover?.onError(error),
     info: (message) => console.log(message),
@@ -56,13 +60,16 @@ function auditOutbox(): DurableOutbox {
 /** Arranca el worker de la cola (reanuda lo que quedó en disco tras un reinicio). */
 export function startAuditOutbox(): void {
   try {
-    auditOutbox().start();
+    const queue = auditOutbox();
+    queue.start();
+    if (process.env.OUTBOX_WRITES !== 'false') setOutageWriteEnqueue((write) => void queue.enqueue(QUEUED_WRITE_KIND, write));
   } catch (error) {
     console.error('[DurableOutbox] No se pudo abrir la cola duradera: los eventos de auditoría se escribirán directamente.', error);
   }
 }
 
 export function stopAuditOutbox(): void {
+  setOutageWriteEnqueue(undefined);
   outbox?.close();
   outbox = undefined;
 }

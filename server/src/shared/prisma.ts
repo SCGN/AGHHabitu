@@ -1,12 +1,36 @@
 import { PrismaClient } from '@prisma/client';
+import { createOutageWriteQueue, modelsFromDmmf, type QueuedWrite } from './failover/outage-write-queue';
 import { isReadOperation, retryOnConnectivityError } from './failover/retry-on-connectivity';
 import { failoverSettingsFromProcessEnv, isFailoverEnabled } from './failover/failover-settings';
 import { swappableProxy } from './failover/swappable-client';
 import { clientGraceMs, currentPoolSettings, sameSettings, setPoolSettings, withPoolParams, type PoolSettings } from './failover/pool-settings';
 import { createRetiringClients } from './failover/retiring-clients';
 
+let enqueueOutageWrite: ((write: QueuedWrite) => void) | undefined;
+/** Activa la cola duradera de escrituras durante un corte (la registra el arranque cuando la cola está abierta). */
+export const setOutageWriteEnqueue = (enqueue: ((write: QueuedWrite) => void) | undefined): void => {
+  enqueueOutageWrite = enqueue;
+};
+const outageWrites = createOutageWriteQueue({
+  models: modelsFromDmmf(),
+  enqueue: (write) => {
+    if (!enqueueOutageWrite) throw new Error('La cola duradera de escrituras no está activa');
+    enqueueOutageWrite(write);
+  },
+  excludeModels: new Set((process.env.OUTBOX_EXCLUDE_MODELS ?? '').split(',').map((name) => name.trim()).filter(Boolean)),
+  warn: (message) => console.warn(message),
+  captureContext: undefined,
+});
+
 const createClient = (url?: string): PrismaClient =>
-  new PrismaClient({ log: ['error', 'warn'], ...(url ? { datasources: { db: { url: withPoolParams(url, currentPoolSettings()) } } } : {}) }).$extends({ query: { $allOperations: ({ operation, args, query }: { operation: string; args: unknown; query: (args: unknown) => Promise<unknown> }) => retryOnConnectivityError(() => query(args), undefined, { idempotent: isReadOperation(operation) }) } }) as unknown as PrismaClient;
+  new PrismaClient({ log: ['error', 'warn'], ...(url ? { datasources: { db: { url: withPoolParams(url, currentPoolSettings()) } } } : {}) }).$extends({ query: { $allOperations: ({ model, operation, args, query, __internalParams }: { model?: string; operation: string; args: unknown; query: (args: unknown) => Promise<unknown>; __internalParams?: { transaction?: unknown } }) =>
+          outageWrites.intercept({
+            model,
+            operation,
+            args,
+            inTransaction: Boolean(__internalParams?.transaction),
+            execute: (finalArgs) => retryOnConnectivityError(() => query(finalArgs), undefined, { idempotent: isReadOperation(operation) }),
+          }) } }) as unknown as PrismaClient;
 
 type Client = ReturnType<typeof createClient>;
 

@@ -68,6 +68,8 @@ const DEFAULT_BUDGET_MS = 150_000;
 const DEFAULT_INTERVAL_MS = 3000;
 const DEFAULT_ALERT_AGE_MS = 5 * 60_000;
 const ALERT_EVERY_MS = 60_000;
+/** Un error que no es de conexión ni de datos (desconocido) no bloquea la cola para siempre: tras estos intentos la operación se aparta. */
+const MAX_UNKNOWN_ERROR_ATTEMPTS = 5;
 
 export function createDurableOutbox(options: DurableOutboxOptions): DurableOutbox {
   const { file, handlers, budgetMs = DEFAULT_BUDGET_MS, intervalMs = DEFAULT_INTERVAL_MS, alertAgeMs = DEFAULT_ALERT_AGE_MS } = options;
@@ -91,7 +93,7 @@ export function createDurableOutbox(options: DurableOutboxOptions): DurableOutbo
   )`);
 
   const insert = db.prepare('INSERT INTO outbox (op_id, kind, payload, created_at) VALUES (?, ?, ?, ?)');
-  const pendingRows = db.prepare("SELECT op_id, kind, payload FROM outbox WHERE status = 'pending' ORDER BY created_at, seq");
+  const pendingRows = db.prepare("SELECT op_id, kind, payload, attempts FROM outbox WHERE status = 'pending' ORDER BY created_at, seq");
   const remove = db.prepare('DELETE FROM outbox WHERE op_id = ?');
   const markDead = db.prepare("UPDATE outbox SET status = 'dead', last_error = ?, attempts = attempts + 1 WHERE op_id = ?");
   const markAttempt = db.prepare('UPDATE outbox SET attempts = attempts + 1, last_error = ? WHERE op_id = ?');
@@ -119,7 +121,7 @@ export function createDurableOutbox(options: DurableOutboxOptions): DurableOutbo
     warn(`[DurableOutbox] La cola no se vacía: ${current.pending} pendiente(s), la más vieja con ${Math.round(current.oldestPendingAgeMs / 1000)} s.`);
   }
 
-  async function applyOne(opId: string, kind: string, rawPayload: string): Promise<'applied' | 'dead' | 'stop'> {
+  async function applyOne(opId: string, kind: string, rawPayload: string, attempts: number): Promise<'applied' | 'dead' | 'stop'> {
     const handler = handlers[kind] as OutboxHandler<unknown> | undefined;
     if (!handler) {
       markDead.run(`Tipo de operación desconocido: ${kind}`, opId);
@@ -143,6 +145,11 @@ export function createDurableOutbox(options: DurableOutboxOptions): DurableOutbo
         warn(`[DurableOutbox] Operación ${opId} apartada (dead) por error de datos.`);
         return 'dead';
       }
+      if (kindOfError === 'other' && attempts + 1 >= MAX_UNKNOWN_ERROR_ATTEMPTS) {
+        markDead.run(errorSummary(error), opId);
+        warn(`[DurableOutbox] Operación ${opId} apartada (dead) tras ${attempts + 1} intentos con error desconocido.`);
+        return 'dead';
+      }
       markAttempt.run(errorSummary(error), opId);
       if (kindOfError === 'credentials') await options.onDatabaseError?.(error);
       return 'stop';
@@ -151,7 +158,7 @@ export function createDurableOutbox(options: DurableOutboxOptions): DurableOutbo
 
   async function runCycle(): Promise<void> {
     for (const row of pendingRows.all()) {
-      const outcome = await applyOne(String(row.op_id), String(row.kind), String(row.payload));
+      const outcome = await applyOne(String(row.op_id), String(row.kind), String(row.payload), Number(row.attempts));
       if (outcome === 'stop') break;
     }
     alertIfStuck();

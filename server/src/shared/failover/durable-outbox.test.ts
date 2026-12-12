@@ -122,6 +122,18 @@ describe('durable outbox', () => {
     assert.equal(queue.stats().pending, 1);
   });
 
+  it('un error desconocido no bloquea la cola para siempre: se aparta tras varios intentos', async () => {
+    const db = fakeDatabase();
+    const queue = open(db);
+    queue.enqueue('write', { value: 'rara', fail: 'XX000' });
+    queue.enqueue('write', { value: 'normal' });
+    for (let cycle = 0; cycle < 4; cycle++) await queue.drain();
+    assert.deepEqual({ pending: queue.stats().pending, dead: queue.stats().dead }, { pending: 2, dead: 0 });
+    await queue.drain();
+    assert.deepEqual({ pending: queue.stats().pending, dead: queue.stats().dead }, { pending: 0, dead: 1 });
+    assert.deepEqual([...db.rows.values()], ['normal']);
+  });
+
   it('mide tamaño y antigüedad de la cola', async () => {
     const db = fakeDatabase();
     let t = 1000;
