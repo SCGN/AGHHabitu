@@ -118,3 +118,20 @@ describe('cliente intercambiable', () => {
     assert.equal(proxy.name, 'dos');
   });
 });
+
+describe('credenciales de otro nodo', () => {
+  test('28P01 y 3D000 vuelven a pedir las credenciales del nodo activo', async () => {
+    for (const code of ['28P01', '3D000']) {
+      let calls = 0;
+      let applied = '';
+      const database = createActiveDatabase({
+        discovery: { databaseConnection: async () => { calls += 1; return { data: { cluster: 'c', database: 'd', activeNode: 'n', url: 'postgresql://nuevo/d', ttl: 300 }, source: 's', stale: false }; } },
+        currentUrl: () => 'postgresql://viejo/d',
+        apply: (url) => void (applied = url),
+      });
+      await database.onError(Object.assign(new Error('x'), { code }));
+      assert.equal(calls, 1, code);
+      assert.equal(applied, 'postgresql://nuevo/d');
+    }
+  });
+});

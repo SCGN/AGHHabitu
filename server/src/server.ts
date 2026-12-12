@@ -1,6 +1,7 @@
 import { buildApp } from './app';
 import { createShutdown } from './shared/graceful-shutdown';
 import { closeDatabase } from './shared/prisma';
+import { startAuditOutbox, stopAuditOutbox } from './shared/audit-outbox';
 import { config } from './config';
 import { AreaSnapshotCronService } from './modules/area-snapshots/area-snapshot-cron.service';
 import { WeeklyActionService } from './modules/weekly-actions/weekly-actions.service';
@@ -37,6 +38,7 @@ async function start() {
   try {
     await DatabaseInitService.ensureDatabaseAndSchema(await startDatabaseFailover());
     const app = await buildApp();
+    startAuditOutbox();
     await startPoolSettingsSync(app.log);
 
     const purgeAccounts = () =>
@@ -52,7 +54,7 @@ async function start() {
     setInterval(() => purgeExpiredNonces().catch((error) => app.log.error(error, 'Error al purgar nonces')), NONCE_PURGE_INTERVAL_MS).unref();
 
     const shutdown = createShutdown({
-      stopBackgroundWork: () => undefined,
+      stopBackgroundWork: stopAuditOutbox,
       closeServer: () => app.close(),
       flushPending: () => services().events.flush(),
       closeDatabase,

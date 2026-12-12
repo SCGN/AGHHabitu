@@ -486,6 +486,8 @@ model IamToken {
 /// Auditoría única. `UserId` es una referencia lógica (sin FK): la purga de usuarios borra sus eventos de forma explícita.
 model IamEvent {
   Id        BigInt   @id @default(autoincrement()) @map("id")
+  /// Clave de idempotencia de la cola duradera: un reintento tras un COMMIT dudoso no duplica el evento.
+  OpId      String?  @unique @map("op_id") @db.Uuid
   UserId    String?  @map("user_id") @db.Uuid
   EventType String   @map("event_type") @db.VarChar(40)
   IpHash    String?  @map("ip_hash") @db.VarChar(64)

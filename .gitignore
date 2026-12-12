@@ -12,3 +12,6 @@ coverage/
 
 # Copias de seguridad locales
 *.bak
+
+# Cola duradera local de AGHFailover (SQLite)
+server/data/

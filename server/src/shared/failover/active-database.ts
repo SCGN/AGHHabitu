@@ -1,3 +1,4 @@
+import { classifyDatabaseError, needsActiveNodeRefresh } from './database-errors';
 import type { DiscoveryClient } from './discovery-client';
 
 export type RefreshOutcome = 'unchanged' | 'switched' | 'unavailable';
@@ -20,14 +21,10 @@ export interface ActiveDatabaseOptions {
 
 export interface ActiveDatabase {
   refresh(): Promise<RefreshOutcome>;
-  /** Llamar con los errores de la app: si indican pérdida de la base, vuelve a consultar el nodo activo. */
+  /** Llamar con los errores de la app: si indican pérdida de la base o credenciales de otro nodo, vuelve a consultar el nodo activo. */
   onError(error: unknown): Promise<void>;
   startPolling(intervalMs: number): () => void;
 }
-
-const CONNECTIVITY_CODES = new Set(['P1001', 'P1002', 'P1008', 'P1017', 'ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', '25006', '57P01', '08006']);
-const CONNECTIVITY_MESSAGE =
-  /read-only transaction|can't reach database server|connection (?:refused|reset|terminated)|terminating connection|server closed the connection|ECONNREFUSED|ECONNRESET|ETIMEDOUT/i;
 
 /** ¿La base de datos rechazó una escritura por estar en solo lectura (réplica sin promover o conexión abierta antes de promoverla)? */
 export function isReadOnlyError(error: unknown): boolean {
@@ -37,12 +34,7 @@ export function isReadOnlyError(error: unknown): boolean {
 }
 
 /** ¿Indica el error que la base de datos activa dejó de ser accesible o de aceptar escrituras? */
-export function isConnectivityError(error: unknown): boolean {
-  if (typeof error !== 'object' || error === null) return false;
-  const { code, message } = error as { code?: unknown; message?: unknown };
-  if (typeof code === 'string' && CONNECTIVITY_CODES.has(code)) return true;
-  return typeof message === 'string' && CONNECTIVITY_MESSAGE.test(message);
-}
+export const isConnectivityError = (error: unknown): boolean => classifyDatabaseError(error) === 'connection';
 
 export function createActiveDatabase(options: ActiveDatabaseOptions): ActiveDatabase {
   const now = options.now ?? Date.now;
@@ -77,7 +69,7 @@ export function createActiveDatabase(options: ActiveDatabaseOptions): ActiveData
   return {
     refresh,
     async onError(error) {
-      if (!isConnectivityError(error) || now() - lastErrorRefresh < minRetryMs) return;
+      if (!needsActiveNodeRefresh(error) || now() - lastErrorRefresh < minRetryMs) return;
       lastErrorRefresh = now();
       const outcome = await refresh();
       if (outcome !== 'switched' && isReadOnlyError(error) && options.reconnect && now() - lastReconnect >= minReconnectMs) {

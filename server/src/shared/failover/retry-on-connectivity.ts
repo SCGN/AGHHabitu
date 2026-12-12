@@ -1,4 +1,5 @@
-import { isConnectivityError, isReadOnlyError } from './active-database';
+import { isReadOnlyError } from './active-database';
+import { classifyDatabaseError } from './database-errors';
 import { retryDelaysMs } from './pool-settings';
 
 /** Operaciones de Prisma que no modifican datos: repetirlas es siempre seguro. */
@@ -30,8 +31,12 @@ export async function retryOnConnectivityError<T>(
     try {
       return await operation();
     } catch (error) {
-      if (!isConnectivityError(error) || isReadOnlyError(error)) throw error;
-      if (!idempotent && !isNotConnectedError(error)) throw error;
+      const kind = classifyDatabaseError(error);
+      // Concurrencia (`40001`, `40P01`): la transacción se deshizo entera, repetirla es seguro también en escrituras.
+      if (kind !== 'concurrency' && kind !== 'capacity') {
+        if (kind !== 'connection' || isReadOnlyError(error)) throw error;
+        if (!idempotent && !isNotConnectedError(error)) throw error;
+      }
       await new Promise((resolve) => setTimeout(resolve, delay));
     }
   }

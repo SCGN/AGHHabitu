@@ -6,6 +6,7 @@ import { BadRequestError, ConflictError, ForbiddenError, UnauthorizedError } fro
 import { DELETION_GRACE_DAYS } from './privacy.service';
 import { consoleMailer, normalizeEmail, trialKey, type Mailer } from './mailer';
 import { reauthenticate } from './reauth';
+import { recordAuditEvent } from '../../shared/audit-outbox';
 import { hashPassword, passwordProblem, verifyAgainstDecoy, verifyPassword } from './password';
 import { newOpaqueToken, sha256Hex, type AccessTokenSigner } from './tokens';
 
@@ -124,9 +125,7 @@ export function createIamService(deps: IamDeps) {
   const hashIp = (ip?: string) => (ip ? createHash('sha256').update(`${ipPepper}|${ip}`).digest('hex') : undefined);
 
   async function audit(type: string, userId: string | null, context: RequestContext, metadata: Prisma.InputJsonObject = {}): Promise<void> {
-    await prisma.iamEvent.create({
-      data: { UserId: userId, EventType: type, CreatedAt: now(), IpHash: hashIp(context.ip), UserAgent: context.userAgent?.slice(0, 255), Metadata: metadata },
-    });
+    await recordAuditEvent({ userId, eventType: type, createdAt: now(), ipHash: hashIp(context.ip), userAgent: context.userAgent?.slice(0, 255), metadata });
   }
 
   /** Iniciar sesión (con segundo factor si lo hay) dentro del plazo deshace la baja: la cuenta vuelve a estar activa. */

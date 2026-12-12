@@ -76,3 +76,27 @@ describe('reintento ante conexiones cortadas', () => {
     for (const operation of ['create', 'createMany', 'update', 'upsert', 'delete', 'deleteMany', '$queryRaw', '$executeRaw']) assert.equal(isReadOperation(operation), false, operation);
   });
 });
+
+describe('reintento por concurrencia y SQLSTATE', () => {
+  test('40001 y 40P01 se repiten también en escrituras', async () => {
+    for (const code of ['40001', '40P01']) {
+      let calls = 0;
+      const result = await retryOnConnectivityError(
+        async () => {
+          if (++calls < 2) throw Object.assign(new Error('conflicto'), { code });
+          return 'ok';
+        },
+        [1],
+        { idempotent: false },
+      );
+      assert.equal(result, 'ok');
+      assert.equal(calls, 2);
+    }
+  });
+
+  test('credenciales (28P01) no se reintentan en bucle', async () => {
+    let calls = 0;
+    await assert.rejects(retryOnConnectivityError(async () => { calls += 1; throw Object.assign(new Error('x'), { code: '28P01' }); }, [1, 1]));
+    assert.equal(calls, 1);
+  });
+});

@@ -49,6 +49,10 @@ services:
       FAILOVER_DB_CLUSTER: ${FAILOVER_DB_CLUSTER:-}
       FAILOVER_SERVICE_TOKEN: ${FAILOVER_SERVICE_TOKEN:-}
       FAILOVER_NODE_NAME: ${FAILOVER_NODE_NAME:-NAS}
+      OUTBOX_DIR: /data/outbox
+    volumes:
+      # Cola duradera de escrituras (AGHFailover §4.10): debe sobrevivir a recrear el contenedor.
+      - habitu_outbox:/data/outbox
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost:8080/health"]
       interval: 10s
@@ -72,6 +76,9 @@ services:
     networks:
       - app_network
 
+
+volumes:
+  habitu_outbox:
 
 networks:
   app_network:

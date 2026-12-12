@@ -101,6 +101,7 @@ export async function bootstrap(options: { hostless?: boolean } = {}): Promise<H
   Object.assign(process.env, {
     NODE_ENV: 'test',
     FAILOVER_APP_KEY: 'gradualhq-habitu',
+    OUTBOX_DIR: mkdtempSync(path.join(tmpdir(), 'gradualhq-outbox-')),
     DATABASE_URL: `postgresql://postgres:test@127.0.0.1:${port}/agh_habitu_test?schema=public`,
     GRADUALHQ_APP_SECRET: TEST_APP_SECRET,
     HOST_BASE_URL: options.hostless ? '' : 'http://host.test',
@@ -109,6 +110,7 @@ export async function bootstrap(options: { hostless?: boolean } = {}): Promise<H
   const host = createFakeHost('gradualhq-habitu');
   const kanban = createFakeKanban(host);
   const { buildApp } = await import('../app.js');
+  const { stopAuditOutbox } = await import('../shared/audit-outbox.js');
   const { prisma } = await import('../shared/prisma.js');
   const { createMemoryMailer } = await import('../modules/iam/mailer.js');
   const mailer = createMemoryMailer();
@@ -148,6 +150,7 @@ export async function bootstrap(options: { hostless?: boolean } = {}): Promise<H
     flushEvents: async () => (await import('../shared/services.js')).services().events.flush(),
     async stop() {
       await app.close();
+      stopAuditOutbox();
       await prisma.$disconnect();
       await pg.stop();
       rmSync(databaseDir, { recursive: true, force: true });
