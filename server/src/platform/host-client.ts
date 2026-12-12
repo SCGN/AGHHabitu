@@ -8,6 +8,8 @@ export class HostCallError extends Error {
     public readonly status?: number,
     /** Código de error que devolvió el host en el cuerpo (`error.code`), si lo había. */
     public readonly code?: string,
+    /** Ruta del host a la que se llamó (sin parámetros), para diagnosticar fallos de conexión. */
+    public readonly url?: string,
   ) {
     super(message);
   }
@@ -57,9 +59,9 @@ export function createHostClient(options: HostClientOptions) {
         signal: AbortSignal.timeout(options.timeoutMs ?? 5000),
       });
     } catch (error) {
-      throw new HostCallError(error instanceof Error ? error.message : String(error));
+      throw new HostCallError(error instanceof Error ? error.message : String(error), undefined, undefined, `${url.origin}${url.pathname}`);
     }
-    if (!res.ok) throw new HostCallError(`HTTP ${res.status}`, res.status, await errorCodeOf(res));
+    if (!res.ok) throw new HostCallError(`HTTP ${res.status}`, res.status, await errorCodeOf(res), `${url.origin}${url.pathname}`);
     return (await res.json()) as T;
   }
 

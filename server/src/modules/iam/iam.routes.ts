@@ -154,7 +154,7 @@ export async function iamRoutes(app: FastifyInstance, options: IamRoutesOptions)
       setRefreshCookie(reply, session);
       return sessionBody(session);
     } catch (error) {
-      reply.clearCookie(REFRESH_COOKIE, { path: COOKIE_PATH });
+      if (error instanceof UnauthorizedError) reply.clearCookie(REFRESH_COOKIE, { path: COOKIE_PATH });
       throw error;
     }
   });

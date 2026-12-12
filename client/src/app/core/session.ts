@@ -5,6 +5,10 @@ import { FailoverApi } from './failover-api';
 import { clearDataCache } from './cache/cache-storage';
 import { mark } from './perf/perf-marks';
 
+/** Esperas antes de reintentar la renovación cuando el servidor no responde bien (arranque en frío, saturación, corte breve). */
+const RENEW_RETRY_DELAYS_MS = [400, 1500];
+const isTransientStatus = (status: number): boolean => status >= 500 || status === 408 || status === 429;
+
 /** Sesión de la app: la implementa IamSession. La app solo conoce esta interfaz. */
 export const HABITU_SESSION = new InjectionToken<HabituSession>('HABITU_SESSION');
 
@@ -321,11 +325,23 @@ export class IamSession implements HabituSession {
     this._accountId.set(null);
   }
 
+  /** Pide la renovación y, si el servidor falla de forma transitoria, la reintenta: perder la sesión por un 5xx obligaría a iniciar sesión de nuevo. */
+  private async refreshRequest(): Promise<Response> {
+    let response = await this.fetchApi('/auth/refresh', { method: 'POST' });
+    for (const delay of RENEW_RETRY_DELAYS_MS) {
+      if (!isTransientStatus(response.status)) break;
+      await new Promise((resolve) => setTimeout(resolve, delay));
+      response = await this.fetchApi('/auth/refresh', { method: 'POST' });
+    }
+    return response;
+  }
+
   /** Renovación compartida: la cookie de refresh rota en cada uso, así que dos renovaciones a la vez invalidarían la sesión. */
   private renewSession(): Promise<boolean> {
-    this.renewing ??= this.fetchApi('/auth/refresh', { method: 'POST' })
+    this.renewing ??= this.refreshRequest()
       .then(async (response) => {
         if (!response.ok) {
+          if (isTransientStatus(response.status)) return false;
           if ((await this.requestParentHandoff()) === 'opened') return true;
           this.clear();
           return false;

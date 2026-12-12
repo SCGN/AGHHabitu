@@ -51,8 +51,12 @@ describe('IAM: API HTTP /api/v1/auth (PostgreSQL real)', () => {
     const rotated = refreshCookie(refreshed)!;
     assert.notEqual(rotated.value, cookie.value);
 
-    assert.equal((await post('/api/v1/auth/refresh', undefined, `aghhabitu_refresh=${cookie.value}`)).statusCode, 401, 'el token rotado ya no vale');
-    assert.equal((await post('/api/v1/auth/refresh', undefined, `aghhabitu_refresh=${rotated.value}`)).statusCode, 401, 'la familia queda revocada');
+    const retried = await post('/api/v1/auth/refresh', undefined, `aghhabitu_refresh=${cookie.value}`);
+    assert.equal(retried.statusCode, 200, 'un reintento dentro de la ventana de gracia no cierra la sesión');
+    assert.equal((await post('/api/v1/auth/refresh', undefined, `aghhabitu_refresh=${rotated.value}`)).statusCode, 200, 'la familia sigue viva');
+    const unknown = await post('/api/v1/auth/refresh', undefined, 'aghhabitu_refresh=token-inexistente');
+    assert.equal(unknown.statusCode, 401);
+    assert.equal(refreshCookie(unknown)?.value, '', 'una sesión inválida sí borra la cookie');
   });
 
   test('logout borra la cookie y revoca la sesión', async () => {

@@ -113,6 +113,36 @@ describe('IamSession: identidad propia', () => {
     expect(anonymous.restored()).toBe(true);
   });
 
+
+  it('un fallo transitorio del servidor al renovar (5xx) se reintenta y no borra la marca de sesión; solo un 401 la borra', async () => {
+    vi.useFakeTimers();
+    try {
+      localStorage.setItem('aghhabitu.session', '1');
+      let attempts = 0;
+      route({ 'POST /auth/refresh': () => (++attempts < 3 ? failure('no disponible', 503) : json(sessionBody('tras-reintento'))) });
+      const restoring = session.restore();
+      await vi.advanceTimersByTimeAsync(5000);
+      await restoring;
+      expect(attempts).toBe(3);
+      expect(session.isAuthenticated()).toBe(true);
+
+      TestBed.resetTestingModule();
+      route({ 'POST /auth/refresh': () => failure('no disponible', 503) });
+      const down = TestBed.inject(IamSession);
+      const failing = down.restore();
+      await vi.advanceTimersByTimeAsync(5000);
+      await failing;
+      expect(down.isAuthenticated()).toBe(false);
+      expect(localStorage.getItem('aghhabitu.session')).toBe('1');
+
+      TestBed.resetTestingModule();
+      route({ 'POST /auth/refresh': () => failure('Sesión no válida', 401) });
+      await TestBed.inject(IamSession).restore();
+      expect(localStorage.getItem('aghhabitu.session')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
   it('getToken renueva cuando al token le quedan menos de 60 s y reutiliza mientras sirva', async () => {
     let n = 0;
     route({

@@ -27,7 +27,9 @@ function hostFailure(error: unknown): AppError {
   const status = error instanceof HostCallError ? error.status : undefined;
   const code = error instanceof HostCallError ? error.code : undefined;
   if (code === 'HANDOFF_INVALID') return new UnauthorizedError('El enlace de acceso desde GradualHQ ha caducado o ya se usó. Vuelve a abrir la aplicación desde GradualHQ.', 'HANDOFF_INVALID');
-  console.warn(`[traspaso] el host no canjeó el código: estado=${status ?? 'sin respuesta'} código=${code ?? '-'}`);
+  const url = error instanceof HostCallError ? error.url : undefined;
+  const cause = error instanceof Error ? error.message : String(error);
+  console.warn(`[traspaso] el host no canjeó el código: estado=${status ?? 'sin respuesta'} código=${code ?? '-'} url=${url ?? '-'} causa=${cause}`);
   if (status === 403) return new ForbiddenError('GradualHQ no permite abrir esta aplicación para tu organización', code ?? 'HANDOFF_FORBIDDEN');
   if (status === 401) return new ServiceUnavailableError('GradualHQ ha rechazado la firma de esta aplicación (revisa GRADUALHQ_APP_SECRET)', 'HOST_REJECTED_APP');
   return new ServiceUnavailableError('No se pudo contactar con GradualHQ para abrir la sesión', 'HOST_UNAVAILABLE');

@@ -16,6 +16,8 @@ const VERIFY_TOKEN_TTL_MS = 24 * HOUR_MS;
 const RESET_TOKEN_TTL_MS = HOUR_MS;
 const SESSION_IDLE_REMEMBER_DAYS = 180;
 const SESSION_IDLE_BROWSER_MS = 12 * HOUR_MS;
+/** Ventana en la que un refresh ya rotado se admite otra vez: cubre respuestas perdidas y renovaciones simultáneas (pestañas, iframes). */
+const REFRESH_REUSE_GRACE_MS = 20_000;
 
 type Db = Pick<Database, 'iamUser' | 'iamAccount' | 'iamAccountMember' | 'iamSession' | 'iamToken' | 'iamEvent' | 'iamUserPreference' | '$transaction'>;
 
@@ -167,6 +169,13 @@ export function createIamService(deps: IamDeps) {
       },
       ACCESS_TTL_SECONDS,
     );
+  }
+
+  const isWithinReuseGrace = (rotatedAt: Date): boolean => now().getTime() - rotatedAt.getTime() <= REFRESH_REUSE_GRACE_MS;
+
+  async function rotatedWithinReuseGrace(sessionId: string): Promise<boolean> {
+    const current = await prisma.iamSession.findUnique({ where: { Id: sessionId }, select: { RotatedAt: true, RevokedAt: true } });
+    return Boolean(current?.RotatedAt && !current.RevokedAt && isWithinReuseGrace(current.RotatedAt));
   }
 
   async function openSession(userId: string, remember: boolean, context: RequestContext, familyId?: string, accountId?: string | null): Promise<SessionTokens> {
@@ -341,7 +350,7 @@ export function createIamService(deps: IamDeps) {
       const hash = sha256Hex(refreshToken);
       const session = await prisma.iamSession.findUnique({ where: { TokenHash: hash } });
       if (!session) throw new UnauthorizedError('Sesión no válida', 'SESSION_INVALID');
-      if (session.RevokedAt || session.RotatedAt) {
+      if (session.RevokedAt || (session.RotatedAt && !isWithinReuseGrace(session.RotatedAt))) {
         await prisma.iamSession.updateMany({ where: { FamilyId: session.FamilyId, RevokedAt: null }, data: { RevokedAt: now(), RevokedReason: 'reuse' } });
         await audit('refresh_reuse', session.UserId, context);
         throw new UnauthorizedError('Sesión no válida', 'SESSION_INVALID');
@@ -350,11 +359,11 @@ export function createIamService(deps: IamDeps) {
         throw new UnauthorizedError('La sesión ha caducado', 'SESSION_EXPIRED');
       }
       const { count } = await prisma.iamSession.updateMany({ where: { Id: session.Id, RotatedAt: null, RevokedAt: null }, data: { RotatedAt: now(), LastUsedAt: now() } });
-      if (count !== 1) throw new UnauthorizedError('Sesión no válida', 'SESSION_INVALID');
+      if (count !== 1 && !(await rotatedWithinReuseGrace(session.Id))) throw new UnauthorizedError('Sesión no válida', 'SESSION_INVALID');
       const user = await prisma.iamUser.findUniqueOrThrow({ where: { Id: session.UserId } });
       if (user.Status !== 'active' || user.DeletedAt) throw new UnauthorizedError('Sesión no válida', 'SESSION_INVALID');
       const next = await openSession(session.UserId, session.Remember, context, session.FamilyId, session.ActiveAccountId);
-      await prisma.iamSession.update({ where: { Id: session.Id }, data: { ReplacedBy: (await prisma.iamSession.findUniqueOrThrow({ where: { TokenHash: sha256Hex(next.refreshToken) } })).Id } });
+      await prisma.iamSession.updateMany({ where: { Id: session.Id, ReplacedBy: null }, data: { ReplacedBy: (await prisma.iamSession.findUniqueOrThrow({ where: { TokenHash: sha256Hex(next.refreshToken) } })).Id } });
       return next;
     },
 

@@ -126,21 +126,39 @@ describe('IAM: registro, sesiones y contraseñas (PostgreSQL real)', () => {
     assert.ok((await db.iamEvent.count({ where: { EventType: 'login_failed' } })) >= 2);
   });
 
-  test('refresh rota el token; reutilizar uno ya rotado revoca toda la familia', async () => {
+  test('refresh rota el token; reutilizar uno ya rotado fuera de la ventana de gracia revoca toda la familia', async () => {
     await verified('iris@example.com');
     const first = await loginAs('iris@example.com');
     const second = await service.refresh(first.refreshToken);
     assert.notEqual(second.refreshToken, first.refreshToken);
-    await rejectsWith(service.refresh(first.refreshToken), 'SESSION_INVALID');
-    await rejectsWith(service.refresh(second.refreshToken), 'SESSION_INVALID');
-    assert.ok((await db.iamEvent.count({ where: { EventType: 'refresh_reuse' } })) >= 1);
+    const before = clock;
+    clock = new Date(clock.getTime() + 21_000);
+    try {
+      await rejectsWith(service.refresh(first.refreshToken), 'SESSION_INVALID');
+      await rejectsWith(service.refresh(second.refreshToken), 'SESSION_INVALID');
+      assert.ok((await db.iamEvent.count({ where: { EventType: 'refresh_reuse' } })) >= 1);
+    } finally {
+      clock = before;
+    }
   });
 
-  test('dos refresh simultáneos con el mismo token: solo uno gana', async () => {
+  test('un refresh rotado hace unos segundos (respuesta perdida) se admite otra vez sin revocar la familia', async () => {
+    await verified('ines@example.com');
+    const first = await loginAs('ines@example.com');
+    const second = await service.refresh(first.refreshToken);
+    const retried = await service.refresh(first.refreshToken);
+    assert.notEqual(retried.refreshToken, first.refreshToken);
+    await service.refresh(second.refreshToken);
+    await service.refresh(retried.refreshToken);
+  });
+
+  test('dos refresh simultáneos con el mismo token: ambos obtienen sesión y la familia sigue viva', async () => {
     await verified('jaime@example.com');
     const session = await loginAs('jaime@example.com');
     const results = await Promise.allSettled([service.refresh(session.refreshToken), service.refresh(session.refreshToken)]);
-    assert.equal(results.filter((r) => r.status === 'fulfilled').length, 1);
+    assert.equal(results.filter((r) => r.status === 'fulfilled').length, 2);
+    const winner = results.find((r): r is PromiseFulfilledResult<Awaited<ReturnType<typeof service.refresh>>> => r.status === 'fulfilled')!;
+    await service.refresh(winner.value.refreshToken);
   });
 
   test('logout revoca la sesión', async () => {
