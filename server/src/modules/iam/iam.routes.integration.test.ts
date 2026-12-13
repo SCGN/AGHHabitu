@@ -69,6 +69,27 @@ describe('IAM: API HTTP /api/v1/auth (PostgreSQL real)', () => {
     assert.equal((await post('/api/v1/auth/refresh', undefined, `aghhabitu_refresh=${cookie.value}`)).statusCode, 401);
   });
 
+  test('refresh de respaldo: solo se entrega si se pide y hay «recordarme»; sin cookie renueva con el del cuerpo y lo rota', async () => {
+    await signUp('rita@example.com');
+    const plain = await post('/api/v1/auth/login', { email: 'rita@example.com', password: PASSWORD, remember: true });
+    assert.equal(plain.json().data.refreshToken, undefined, 'por defecto no viaja en el cuerpo');
+
+    const asked = await post('/api/v1/auth/login', { email: 'rita@example.com', password: PASSWORD, remember: true, refreshInBody: true });
+    const backup = asked.json().data.refreshToken as string;
+    assert.equal(backup, refreshCookie(asked)!.value);
+
+    const sessionOnly = await post('/api/v1/auth/login', { email: 'rita@example.com', password: PASSWORD, remember: false, refreshInBody: true });
+    assert.equal(sessionOnly.json().data.refreshToken, undefined, 'una sesión sin «recordarme» nunca lo entrega');
+
+    const renewed = await post('/api/v1/auth/refresh', { refreshToken: backup, refreshInBody: true });
+    assert.equal(renewed.statusCode, 200, renewed.body);
+    const next = renewed.json().data.refreshToken as string;
+    assert.notEqual(next, backup);
+
+    assert.equal((await post('/api/v1/auth/logout', { refreshToken: next })).statusCode, 204);
+    assert.equal((await post('/api/v1/auth/refresh', { refreshToken: next })).statusCode, 401);
+  });
+
   test('sin «recordarme» la cookie es de sesión (sin Max-Age)', async () => {
     await signUp('carla@example.com');
     const login = await post('/api/v1/auth/login', { email: 'carla@example.com', password: PASSWORD, remember: false });

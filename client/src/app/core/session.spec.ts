@@ -36,7 +36,7 @@ describe('IamSession: identidad propia', () => {
 
     const [, init] = fetchMock.mock.calls[0]!;
     expect(init.credentials).toBe('include');
-    expect(JSON.parse(init.body)).toEqual({ email: 'ana@example.com', password: 'x'.repeat(12), remember: false });
+    expect(JSON.parse(init.body)).toEqual({ email: 'ana@example.com', password: 'x'.repeat(12), remember: false, refreshInBody: false });
     expect(session.isAuthenticated()).toBe(true);
     expect(session.orgSlug).toBe('acc-1');
     expect(session.role).toBe('admin');
@@ -89,7 +89,25 @@ describe('IamSession: identidad propia', () => {
     expect(session.isAuthenticated()).toBe(true);
     expect(await session.getToken()).toBe('con-google');
     const call = fetchMock.mock.calls.find((c) => String(c[0]).endsWith('/auth/google'))!;
-    expect(JSON.parse(String((call[1] as RequestInit).body))).toEqual({ code: 'codigo-de-google', remember: true });
+    expect(JSON.parse(String((call[1] as RequestInit).body))).toEqual({ code: 'codigo-de-google', remember: true, refreshInBody: true });
+  });
+
+  it('sesión recordada: guarda el refresh de respaldo, lo envía al renovar y lo borra al cerrar sesión', async () => {
+    route({
+      'POST /auth/login': () => json({ ...sessionBody(), refreshToken: 'refresh-respaldo-0123456789' }),
+      'POST /auth/refresh': () => json({ ...sessionBody('renovado'), refreshToken: 'refresh-rotado-0123456789' }),
+      'POST /auth/logout': () => new Response(null, { status: 204 }),
+    });
+    await session.login('ana@example.com', 'x'.repeat(12), true);
+    expect(localStorage.getItem('aghhabitu.refresh')).toBe('refresh-respaldo-0123456789');
+
+    await (session as unknown as { renewSession(): Promise<boolean> }).renewSession();
+    const refresh = fetchMock.mock.calls.find((c) => String(c[0]).endsWith('/auth/refresh'))!;
+    expect(JSON.parse(String((refresh[1] as RequestInit).body))).toEqual({ refreshInBody: true, refreshToken: 'refresh-respaldo-0123456789' });
+    expect(localStorage.getItem('aghhabitu.refresh')).toBe('refresh-rotado-0123456789');
+
+    await session.logout();
+    expect(localStorage.getItem('aghhabitu.refresh')).toBeNull();
   });
 
   it('restore() renueva con la cookie de refresh; sin ella queda anónimo pero marca la comprobación', async () => {

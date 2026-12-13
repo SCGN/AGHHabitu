@@ -7,7 +7,7 @@ const DISCOVERY_TIMEOUT_MS = 8_000;
 const MAX_ATTEMPTS = 3;
 const REMEMBERED_KEY = 'gradualhq.failover';
 /** Pasado este tiempo el backend recordado ya no se usa sin consultar antes a Discovery. */
-const REMEMBERED_TTL_MS = 10 * 60_000;
+const REMEMBERED_TTL_MS = 12 * 60 * 60_000;
 
 interface RememberedRoute {
   key: string;

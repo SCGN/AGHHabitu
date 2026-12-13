@@ -185,7 +185,7 @@ describe('AGHFailover: camino recordado', () => {
 
   it('un camino caducado no se usa y uno que falla se olvida', async () => {
     await configure();
-    localStorage.setItem('gradualhq.failover', JSON.stringify({ key: `app-key|${PROXY}`, base: 'https://viejo.example/api/v1', at: Date.now() - 11 * 60_000 }));
+    localStorage.setItem('gradualhq.failover', JSON.stringify({ key: `app-key|${PROXY}`, base: 'https://viejo.example/api/v1', at: Date.now() - 13 * 60 * 60_000 }));
     fetchMock.mockImplementation(async () => new Response(JSON.stringify({ baseUrl: 'https://nuevo.example' })));
     const failover = TestBed.inject(FailoverApi);
     expect(await failover.activeBase()).toBe('https://nuevo.example/api/v1');

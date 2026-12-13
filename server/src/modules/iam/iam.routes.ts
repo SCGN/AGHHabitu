@@ -22,7 +22,10 @@ const registerBody = z.object({
   displayName: z.string().trim().max(100).default(''),
   acceptTerms: z.literal(true, { errorMap: () => ({ message: 'Debes aceptar las condiciones' }) }),
 });
-const loginBody = z.object({ email, password, remember: z.boolean().default(true) });
+/** El cliente pide el refresh también en el cuerpo (solo con «recordarme»): respaldo cuando el navegador no conserva la cookie (cookies de terceros bloqueadas, cambio de backend). */
+const refreshInBody = z.boolean().default(false);
+const refreshBody = z.object({ refreshToken: z.string().min(20).max(200).optional(), refreshInBody }).partial().default({});
+const loginBody = z.object({ email, password, remember: z.boolean().default(true), refreshInBody });
 const tokenBody = z.object({ token: z.string().min(20).max(200) });
 const forgotBody = z.object({ email });
 const resetBody = z.object({ token: z.string().min(20).max(200), password });
@@ -41,12 +44,12 @@ const accountParams = z.object({ accountId: z.string().uuid() });
 const memberParams = accountParams.extend({ userId: z.string().uuid() });
 const invitationParams = accountParams.extend({ invitationId: z.string().uuid() });
 const handoffBody = z.object({ code: z.string().min(20).max(200), remember: z.boolean().default(true) });
-const googleBody = z.object({ code: z.string().min(10).max(2000), nonce: z.string().max(200).optional(), remember: z.boolean().default(true) });
+const googleBody = z.object({ code: z.string().min(10).max(2000), nonce: z.string().max(200).optional(), remember: z.boolean().default(true), refreshInBody });
 const reauthBody = z.object({ password });
 const roleBody = reauthBody.extend({ role: z.enum(MEMBER_ROLES) });
 const inviteBody = z.object({ email });
 const renameBody = z.object({ name: z.string().trim().min(1).max(120) });
-const mfaChallengeBody = z.object({ challenge: z.string().min(20).max(500), code: z.string().trim().min(6).max(20) });
+const mfaChallengeBody = z.object({ challenge: z.string().min(20).max(500), code: z.string().trim().min(6).max(20), refreshInBody });
 const mfaCodeBody = z.object({ code: z.string().trim().min(6).max(20) });
 const mfaPasswordBody = z.object({ password });
 const mfaPasswordCodeBody = z.object({ password, code: z.string().trim().min(6).max(20) });
@@ -83,9 +86,17 @@ export async function iamRoutes(app: FastifyInstance, options: IamRoutesOptions)
       ...(session.refreshMaxAgeMs !== null ? { maxAge: Math.floor(session.refreshMaxAgeMs / 1000) } : {}),
     });
   }
-  const sessionBody = (session: SessionTokens) => ({
-    data: { accessToken: session.accessToken, expiresIn: session.expiresIn, activeAccountId: session.activeAccountId, user: session.user },
+  /** El refresh viaja en el cuerpo solo si el cliente lo pidió y la sesión es «recordada»; por defecto solo va en la cookie HttpOnly. */
+  const sessionBody = (session: SessionTokens, includeRefresh = false) => ({
+    data: {
+      accessToken: session.accessToken,
+      expiresIn: session.expiresIn,
+      activeAccountId: session.activeAccountId,
+      user: session.user,
+      ...(includeRefresh && session.refreshMaxAgeMs !== null ? { refreshToken: session.refreshToken } : {}),
+    },
   });
+  const refreshTokenOf = (request: FastifyRequest): string | undefined => request.cookies[REFRESH_COOKIE] ?? refreshBody.parse(request.body ?? {}).refreshToken;
 
   async function requireUserId(request: FastifyRequest): Promise<string> {
     const header = request.headers.authorization;
@@ -118,7 +129,7 @@ export async function iamRoutes(app: FastifyInstance, options: IamRoutesOptions)
     const result = await service.login(body, context(request));
     if (isMfaRequired(result)) return { data: { mfaRequired: true, challenge: result.challenge } };
     setRefreshCookie(reply, result);
-    return sessionBody(result);
+    return sessionBody(result, body.refreshInBody);
   });
 
   app.get('/auth/google/config', async () => ({ data: { enabled: options.google !== undefined, clientId: options.google?.clientId ?? null } }));
@@ -128,7 +139,7 @@ export async function iamRoutes(app: FastifyInstance, options: IamRoutesOptions)
     const body = googleBody.parse(request.body);
     const session = await options.google.service.login(body, context(request));
     setRefreshCookie(reply, session);
-    return sessionBody(session);
+    return sessionBody(session, body.refreshInBody);
   });
 
   app.post('/auth/host-handoff', strict(20), async (request, reply) => {
@@ -143,16 +154,16 @@ export async function iamRoutes(app: FastifyInstance, options: IamRoutesOptions)
     const body = mfaChallengeBody.parse(request.body);
     const session = await service.completeMfaLogin(body.challenge, body.code, context(request));
     setRefreshCookie(reply, session);
-    return sessionBody(session);
+    return sessionBody(session, body.refreshInBody);
   });
 
   app.post('/auth/refresh', strict(60), async (request, reply) => {
-    const token = request.cookies[REFRESH_COOKIE];
+    const token = refreshTokenOf(request);
     if (!token) throw new UnauthorizedError('Sin sesión', 'SESSION_INVALID');
     try {
       const session = await service.refresh(token, context(request));
       setRefreshCookie(reply, session);
-      return sessionBody(session);
+      return sessionBody(session, refreshBody.parse(request.body ?? {}).refreshInBody);
     } catch (error) {
       if (error instanceof UnauthorizedError) reply.clearCookie(REFRESH_COOKIE, { path: COOKIE_PATH });
       throw error;
@@ -160,13 +171,13 @@ export async function iamRoutes(app: FastifyInstance, options: IamRoutesOptions)
   });
 
   app.post('/auth/switch-account', strict(60), async (request) => {
-    const token = request.cookies[REFRESH_COOKIE];
+    const token = refreshTokenOf(request);
     if (!token) throw new UnauthorizedError('Sin sesión', 'SESSION_INVALID');
     return { data: await service.switchAccount(token, switchBody.parse(request.body).accountId) };
   });
 
   app.post('/auth/logout', strict(60), async (request, reply) => {
-    await service.logout(request.cookies[REFRESH_COOKIE], context(request));
+    await service.logout(refreshTokenOf(request), context(request));
     reply.clearCookie(REFRESH_COOKIE, { path: COOKIE_PATH });
     return reply.status(204).send();
   });

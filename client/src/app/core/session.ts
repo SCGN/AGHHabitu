@@ -46,6 +46,8 @@ interface SessionPayload {
   expiresIn: number;
   activeAccountId: string | null;
   user: Profile;
+  /** Solo en sesiones «recordadas» y cuando el cliente lo pide (`refreshInBody`). */
+  refreshToken?: string;
 }
 
 export class AuthError extends Error {
@@ -71,6 +73,22 @@ function sessionMarker(value?: boolean): boolean {
     return localStorage.getItem(SESSION_KEY) === '1';
   } catch {
     return true;
+  }
+}
+
+/**
+ * Respaldo del refresh de una sesión «recordada»: algunos navegadores móviles no conservan la cookie HttpOnly (cookies de terceros bloqueadas,
+ * backend de failover en otro dominio). El servidor prefiere siempre la cookie; este valor solo se usa si la cookie no llega.
+ */
+const REFRESH_KEY = 'aghhabitu.refresh';
+
+function storedRefresh(value?: string | null): string | null {
+  try {
+    if (typeof value === 'string') localStorage.setItem(REFRESH_KEY, value);
+    else if (value === null) localStorage.removeItem(REFRESH_KEY);
+    return localStorage.getItem(REFRESH_KEY);
+  } catch {
+    return null;
   }
 }
 
@@ -205,6 +223,7 @@ export class IamSession implements HabituSession {
   }
 
   private apply(payload: SessionPayload): void {
+    storedRefresh(payload.refreshToken ?? null);
     this.accessToken = payload.accessToken;
     this.expiresAt = Date.now() + payload.expiresIn * 1000;
     this._profile.set(payload.user);
@@ -323,6 +342,7 @@ export class IamSession implements HabituSession {
 
   private clear(): void {
     clearDataCache();
+    storedRefresh(null);
     sessionMarker(false);
     handoffMarker(false);
     this.accessToken = null;
@@ -333,11 +353,19 @@ export class IamSession implements HabituSession {
 
   /** Pide la renovación y, si el servidor falla de forma transitoria, la reintenta: perder la sesión por un 5xx obligaría a iniciar sesión de nuevo. */
   private async refreshRequest(): Promise<Response> {
-    let response = await this.fetchApi('/auth/refresh', { method: 'POST' });
+    const send = () => {
+      const refreshToken = storedRefresh();
+      return this.fetchApi('/auth/refresh', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ refreshInBody: true, ...(refreshToken ? { refreshToken } : {}) }),
+      });
+    };
+    let response = await send();
     for (const delay of RENEW_RETRY_DELAYS_MS) {
       if (!isTransientStatus(response.status)) break;
       await new Promise((resolve) => setTimeout(resolve, delay));
-      response = await this.fetchApi('/auth/refresh', { method: 'POST' });
+      response = await send();
     }
     return response;
   }
@@ -380,7 +408,7 @@ export class IamSession implements HabituSession {
 
   /** @returns el desafío si hace falta un segundo factor; `null` si la sesión ya está abierta. */
   async login(email: string, password: string, remember = true): Promise<MfaChallenge | null> {
-    const result = await this.request<SessionPayload | MfaChallenge>('/auth/login', { method: 'POST', body: JSON.stringify({ email, password, remember }) });
+    const result = await this.request<SessionPayload | MfaChallenge>('/auth/login', { method: 'POST', body: JSON.stringify({ email, password, remember, refreshInBody: remember }) });
     if ('mfaRequired' in result) return result;
     this.apply(result);
     this.markSession('login');
@@ -390,13 +418,13 @@ export class IamSession implements HabituSession {
 
   /** Acceso con el código OAuth de Google (el servidor lo canjea y valida). */
   async loginWithGoogle(code: string, remember = true): Promise<void> {
-    this.apply(await this.request<SessionPayload>('/auth/google', { method: 'POST', body: JSON.stringify({ code, remember }) }));
+    this.apply(await this.request<SessionPayload>('/auth/google', { method: 'POST', body: JSON.stringify({ code, remember, refreshInBody: remember }) }));
     this.markSession('login');
     if (!this.isAuthenticated()) throw new AuthError('La cuenta no pertenece a ninguna organización', 403);
   }
 
   async completeMfa(challenge: string, code: string): Promise<void> {
-    this.apply(await this.request<SessionPayload>('/auth/login/mfa', { method: 'POST', body: JSON.stringify({ challenge, code }) }));
+    this.apply(await this.request<SessionPayload>('/auth/login/mfa', { method: 'POST', body: JSON.stringify({ challenge, code, refreshInBody: true }) }));
     this.markSession('login');
     if (!this.isAuthenticated()) throw new AuthError('La cuenta no pertenece a ninguna organización', 403);
   }
@@ -419,7 +447,7 @@ export class IamSession implements HabituSession {
 
   async selectAccount(accountId: string): Promise<void> {
     if (accountId === this._accountId()) return;
-    const result = await this.request<SessionPayload>('/auth/switch-account', { method: 'POST', body: JSON.stringify({ accountId }) });
+    const result = await this.request<SessionPayload>('/auth/switch-account', { method: 'POST', body: JSON.stringify({ accountId, ...(storedRefresh() ? { refreshToken: storedRefresh() } : {}) }) });
     this.accessToken = result.accessToken;
     this.expiresAt = Date.now() + result.expiresIn * 1000;
     this._profile.set(result.user);
