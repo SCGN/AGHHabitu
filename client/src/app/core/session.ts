@@ -298,6 +298,12 @@ export class IamSession implements HabituSession {
     return outcome === 'opened';
   }
 
+  /** Avisa a GradualHQ de que la app ya pintó su primera pantalla: hasta entonces el host mantiene su propia pantalla de carga. */
+  announceReady(): void {
+    if (!this.embedded) return;
+    window.parent.postMessage({ type: 'gradualhq:ready' }, this.config.config().hostOrigin);
+  }
+
   /** Contador de cierres de sesión ordenados por GradualHQ: la raíz de la app lo observa para volver al login. */
   readonly hostLogouts = signal(0);
   private listeningForHostLogout = false;

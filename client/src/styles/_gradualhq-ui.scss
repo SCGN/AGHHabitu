@@ -42,7 +42,6 @@ $bp-lg: 1024px;
   .table-wrap :is(.btn, button, a) { overflow-wrap: normal; }
 
   .nav-backdrop { display: none; }
-  .move-btns { display: none; gap: var(--space-1); }
 
   .menu { max-width: calc(100vw - 16px); }
   .sheet { width: min(480px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); overflow-y: auto; }
@@ -116,8 +115,6 @@ $bp-lg: 1024px;
 
   // Punteros gruesos (dedo): objetivos de al menos 44 px y campos de 16 px para que iOS no haga zoom.
   @include touch {
-    .move-btns { display: inline-flex; }
-    .move-btns .btn { min-width: var(--touch-target); justify-content: center; }
     .btn { min-height: var(--touch-target); }
     .btn.small { min-height: 40px; padding-inline: 12px; }
     .btn.small:is(.icon, [aria-label]) { min-width: 40px; justify-content: center; }

@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, effect, inject } from '@angular/core';
-import { Router, RouterOutlet } from '@angular/router';
+import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
+import { filter, take } from 'rxjs';
 import { IamSession } from './core/session';
 
 /** Raíz de la aplicación: las rutas de acceso y las privadas cuelgan de app.routes.ts. */
@@ -16,5 +17,8 @@ export class App {
     effect(() => {
       if (session.hostLogouts() > 0) void router.navigate(['/login']);
     });
+    router.events
+      .pipe(filter((event) => event instanceof NavigationEnd), take(1))
+      .subscribe(() => requestAnimationFrame(() => requestAnimationFrame(() => session.announceReady())));
   }
 }

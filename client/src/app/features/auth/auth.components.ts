@@ -95,7 +95,9 @@ abstract class FormPage {
         @for (account of [session.orgSlug]; track account) { <router-outlet /> }
       </main>
     </div>
-    <footer class="legal-footer"><a routerLink="/legal">Privacidad y condiciones</a><app-version /></footer>
+    @if (!session.embedded) {
+      <footer class="legal-footer"><a routerLink="/legal">Privacidad y condiciones</a><app-version /></footer>
+    }
   `,
 })
 export class AppShellComponent {
