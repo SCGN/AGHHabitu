@@ -413,7 +413,7 @@ describe('IamSession: el host manda y la sesión del traspaso es efímera', () =
     embedWithHost(() => undefined);
     fetchMock.mockResolvedValue(json(sessionBody('tok-propio')));
     const restoring = session.restore();
-    await vi.advanceTimersByTimeAsync(3000);
+    await vi.advanceTimersByTimeAsync(20_000);
     await restoring;
     expect(calls()).toEqual(['POST /auth/refresh']);
     expect(session.isAuthenticated()).toBe(true);
@@ -424,7 +424,7 @@ describe('IamSession: el host manda y la sesión del traspaso es efímera', () =
     history.replaceState(null, '', '/?handoff=' + 'k'.repeat(30));
     fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch')).mockRejectedValueOnce(new TypeError('Failed to fetch')).mockResolvedValue(json(handoffBody()));
     const restoring = session.restore();
-    await vi.advanceTimersByTimeAsync(3000);
+    await vi.advanceTimersByTimeAsync(20_000);
     await restoring;
     expect(calls()).toEqual(['POST /auth/host-handoff', 'POST /auth/host-handoff', 'POST /auth/host-handoff']);
     expect(session.isAuthenticated()).toBe(true);
@@ -466,7 +466,7 @@ describe('IamSession: el host manda y la sesión del traspaso es efímera', () =
     vi.useFakeTimers();
     embedWithHost(() => undefined);
     const retrying = session.retryHandoff();
-    await vi.advanceTimersByTimeAsync(3000);
+    await vi.advanceTimersByTimeAsync(20_000);
     expect(await retrying).toBe(false);
     expect(session.handoffError()).toMatch(/GradualHQ no ha respondido/);
   });
@@ -476,7 +476,7 @@ describe('IamSession: el host manda y la sesión del traspaso es efímera', () =
     vi.spyOn(window, 'postMessage').mockImplementation((() => undefined) as never);
     vi.useFakeTimers();
     const restoring = session.restore();
-    await vi.advanceTimersByTimeAsync(3000);
+    await vi.advanceTimersByTimeAsync(20_000);
     await restoring;
     vi.useRealTimers();
     fetchMock.mockResolvedValue(new Response(null, { status: 204 }));

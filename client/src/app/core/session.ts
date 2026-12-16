@@ -96,7 +96,7 @@ const HANDOFF_KEY = `${SESSION_KEY}.handoff`;
 /** Pausas entre reintentos cuando la API de la app no contesta (arranque lento, reinicio). */
 const RETRY_DELAYS_MS = [1000, 2000, 4000];
 /** Espera máxima a que GradualHQ responda a la petición de traspaso. */
-const PARENT_TIMEOUT_MS = 3000;
+const PARENT_TIMEOUT_MS = 20_000;
 
 /** Sesión abierta por traspaso desde GradualHQ: solo vive en esta pestaña (sessionStorage), así que una URL directa nunca la hereda. */
 function handoffMarker(value?: boolean): boolean {
