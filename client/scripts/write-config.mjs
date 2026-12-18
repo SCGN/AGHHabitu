@@ -7,7 +7,7 @@ const config = {
   appKey: 'gradualhq-habitu',
   hostOrigin: 'https://gradualhq.onrender.com',
   failoverApp: 'aghhabitu',
-  failoverDiscovery: ['https://aghfailover27back.onrender.com', 'https://aghfailoverbackend-18.scgn.synology.me'],
+  failoverDiscovery: ['https://aghfailoverback37.onrender.com', 'https://aghfailoverbackend-18.scgn.synology.me'],
   failoverEmergency: ['https://aghhabitu-back.onrender.com'],
 };
 writeFileSync(join('dist', 'agh-habitu', 'browser', 'config.json'), `${JSON.stringify(config, null, 2)}\n`);
