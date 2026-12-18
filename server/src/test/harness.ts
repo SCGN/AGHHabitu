@@ -101,6 +101,10 @@ export async function bootstrap(options: { hostless?: boolean } = {}): Promise<H
   Object.assign(process.env, {
     NODE_ENV: 'test',
     FAILOVER_APP_KEY: 'gradualhq-habitu',
+    FAILOVER_PROXY_URL: '',
+    FAILOVER_DISCOVERY_URLS: '',
+    FAILOVER_DB_CLUSTER: '',
+    FAILOVER_SERVICE_TOKEN: '',
     OUTBOX_DIR: mkdtempSync(path.join(tmpdir(), 'gradualhq-outbox-')),
     DATABASE_URL: `postgresql://postgres:test@127.0.0.1:${port}/agh_habitu_test?schema=public`,
     GRADUALHQ_APP_SECRET: TEST_APP_SECRET,
