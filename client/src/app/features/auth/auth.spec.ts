@@ -45,6 +45,7 @@ const session = {
   orgSlug: 'a1',
   role: 'admin',
   user: { id: 'u1', email: 'ana@example.com', fullName: 'Ana García' },
+  embedded: false,
 };
 
 const google = { config: vi.fn(), requestCode: vi.fn(), preload: vi.fn() };
@@ -213,6 +214,24 @@ describe('pantallas de acceso', () => {
     expect(String(denied)).toBe('/login?redirect=%2Fp%2F1');
     session.isAuthenticated.mockReturnValue(true);
     expect(await TestBed.runInInjectionContext(() => authGuard({} as never, { url: '/p/1' } as never))).toBe(true);
+  });
+});
+
+describe('shell embebido en GradualHQ', () => {
+  afterEach(() => (session.embedded = false));
+
+  it('no pinta cabecera ni menú lateral propios: los aporta el host', () => {
+    session.embedded = true;
+    const { root } = setup(AppShellComponent);
+    expect(root.querySelector('.shell-header')).toBeNull();
+    expect(root.querySelector('#side-nav')).toBeNull();
+    expect(root.querySelector('#main')).not.toBeNull();
+  });
+
+  it('en solitario mantiene cabecera y menú', () => {
+    const { root } = setup(AppShellComponent);
+    expect(root.querySelector('.shell-header')).not.toBeNull();
+    expect(root.querySelector('#side-nav')).not.toBeNull();
   });
 });
 

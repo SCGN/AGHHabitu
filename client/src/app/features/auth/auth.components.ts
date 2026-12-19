@@ -58,39 +58,43 @@ abstract class FormPage {
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <a class="skip-link" href="#main">Saltar al contenido</a>
-    <header class="shell-header">
-      <button class="btn small" type="button" aria-label="Mostrar u ocultar el menú lateral" [attr.aria-expanded]="nav.open()" aria-controls="side-nav" (click)="nav.toggle()"><gh-icon name="menu" /></button>
-      <strong class="brand"><img class="brand-logo" src="brand/logo-64.png" srcset="brand/logo-128.png 2x" width="28" height="28" alt="">AGHHabitu</strong>
-      @if (session.accounts().length > 1) {
-        <label class="org-select"><span class="sr-only">Cuenta activa</span>
-          <select (change)="switchAccount($any($event.target).value)">
-            @for (account of session.accounts(); track account.id) { <option [value]="account.id" [selected]="account.id === session.orgSlug">{{ account.name }}</option> }
-          </select>
-        </label>
-      }
-      <div class="user">
-        <button #trigger class="btn user-trigger" type="button" aria-haspopup="menu" [attr.aria-expanded]="menuOpen()" aria-controls="user-menu" (click)="toggleMenu()" (keydown)="triggerKey($event)">
-          <gh-avatar [src]="session.user.avatarUrl" [name]="session.user.fullName || session.user.email" [size]="36" /><span class="user-name">{{ session.user.fullName || session.user.email }}</span>
-        </button>
-        @if (menuOpen()) {
-          <div id="user-menu" class="menu card" role="menu" aria-label="Menú de usuario" (keydown)="menuKey($event)">
-            <div class="menu-info"><strong>{{ session.user.fullName }}</strong><span class="muted">{{ session.user.email }}</span></div>
-            <a role="menuitem" routerLink="/ajustes" (click)="closeMenu(false)">Ajustes</a>
-            <a role="menuitem" [href]="session.hostProfileUrl" target="_blank" rel="noopener" (click)="closeMenu(false)">Cambiar foto en GradualHQ</a>
-            <button role="menuitem" type="button" (click)="logout()">Cerrar sesión</button>
-          </div>
+    @if (!session.embedded) {
+      <header class="shell-header">
+        <button class="btn small" type="button" aria-label="Mostrar u ocultar el menú lateral" [attr.aria-expanded]="nav.open()" aria-controls="side-nav" (click)="nav.toggle()"><gh-icon name="menu" /></button>
+        <strong class="brand"><img class="brand-logo" src="brand/logo-64.png" srcset="brand/logo-128.png 2x" width="28" height="28" alt="">AGHHabitu</strong>
+        @if (session.accounts().length > 1) {
+          <label class="org-select"><span class="sr-only">Cuenta activa</span>
+            <select (change)="switchAccount($any($event.target).value)">
+              @for (account of session.accounts(); track account.id) { <option [value]="account.id" [selected]="account.id === session.orgSlug">{{ account.name }}</option> }
+            </select>
+          </label>
         }
-      </div>
-    </header>
+        <div class="user">
+          <button #trigger class="btn user-trigger" type="button" aria-haspopup="menu" [attr.aria-expanded]="menuOpen()" aria-controls="user-menu" (click)="toggleMenu()" (keydown)="triggerKey($event)">
+            <gh-avatar [src]="session.user.avatarUrl" [name]="session.user.fullName || session.user.email" [size]="36" /><span class="user-name">{{ session.user.fullName || session.user.email }}</span>
+          </button>
+          @if (menuOpen()) {
+            <div id="user-menu" class="menu card" role="menu" aria-label="Menú de usuario" (keydown)="menuKey($event)">
+              <div class="menu-info"><strong>{{ session.user.fullName }}</strong><span class="muted">{{ session.user.email }}</span></div>
+              <a role="menuitem" routerLink="/ajustes" (click)="closeMenu(false)">Ajustes</a>
+              <a role="menuitem" [href]="session.hostProfileUrl" target="_blank" rel="noopener" (click)="closeMenu(false)">Cambiar foto en GradualHQ</a>
+              <button role="menuitem" type="button" (click)="logout()">Cerrar sesión</button>
+            </div>
+          }
+        </div>
+      </header>
+    }
     <div class="shell-body" [attr.data-nav]="preferences.prefs().navPosition ?? 'left'" [attr.data-collapsed]="nav.desktopHidden()" [attr.data-nav-open]="nav.drawerOpen()">
       <div class="nav-backdrop" (click)="nav.close()"></div>
-      <nav id="side-nav" class="sidebar" aria-label="Principal">
-        <ul>
-          <li><a routerLink="/" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }"><gh-nav-icon class="nav-icon" name="projects" /><span>Proyectos</span></a></li>
-          <li><a routerLink="/ajustes" routerLinkActive="active"><gh-nav-icon class="nav-icon" name="settings" /><span>Ajustes</span></a></li>
-          @if (session.role === 'owner') { <li><a routerLink="/ajustes/manual-api" routerLinkActive="active"><gh-nav-icon class="nav-icon" name="manual" /><span>Manual de la API</span></a></li> }
-        </ul>
-      </nav>
+      @if (!session.embedded) {
+        <nav id="side-nav" class="sidebar" aria-label="Principal">
+          <ul>
+            <li><a routerLink="/" routerLinkActive="active" [routerLinkActiveOptions]="{ exact: true }"><gh-nav-icon class="nav-icon" name="projects" /><span>Proyectos</span></a></li>
+            <li><a routerLink="/ajustes" routerLinkActive="active"><gh-nav-icon class="nav-icon" name="settings" /><span>Ajustes</span></a></li>
+            @if (session.role === 'owner') { <li><a routerLink="/ajustes/manual-api" routerLinkActive="active"><gh-nav-icon class="nav-icon" name="manual" /><span>Manual de la API</span></a></li> }
+          </ul>
+        </nav>
+      }
       <main id="main" class="content" tabindex="-1">
         @for (account of [session.orgSlug]; track account) { <router-outlet /> }
       </main>
